@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "saff-quran",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  // Secrets (QF_CLIENT_ID, QF_CLIENT_SECRET): `npx wrangler secret put`. Locally: .dev.vars (gitignored).
+  "vars": {
+    // Switch to "production" (and 20, Sahih International, if offered) once QF approves production access.
+    "QF_ENV": "prelive",
+    "QF_TRANSLATION": "85"
+  }
+}

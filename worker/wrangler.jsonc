@@ -6,8 +6,8 @@
   "observability": { "enabled": true },
   // Secrets (QF_CLIENT_ID, QF_CLIENT_SECRET): `npx wrangler secret put`. Locally: .dev.vars (gitignored).
   "vars": {
-    // Switch to "production" (and 20, Sahih International, if offered) once QF approves production access.
-    "QF_ENV": "prelive",
+    // Production since 11 Dec 2026 (content and public reflections). Translation 85: M.A.S. Abdel Haleem.
+    "QF_ENV": "production",
     "QF_TRANSLATION": "85"
   }
 }

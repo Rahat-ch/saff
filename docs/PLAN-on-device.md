@@ -110,7 +110,12 @@ must not embed the `client_secret`, so the secret lives in the function.
   Port `server/src/quran.ts` (OAuth2 `client_credentials`, scopes `content.quran.read content.translations.read`
   with fallback to `content`, token cached until a minute before expiry, retry once on 401, quran.com public API
   fallback when no credentials). Cache responses at the edge (`caches.default`, long TTL); open CORS for the web app.
-- Get production credentials from dev-console.quran.foundation (Rahat). Check translation id 20 is Sahih International on QF.
+- **Credentials are in `worker/.dev.vars`** (gitignored; `QF_ENV=prelive` until production is approved). Verified
+  2026-12-10: the pre-live token works with scopes `content.quran.read content.translations.read`, and
+  `verses/by_key` returns `text_uthmani`. **Pre-live has no Sahih International (id 20):** its only English
+  translation is **85, M.A.S. Abdel Haleem**. Make the translation id configurable (`QF_TRANSLATION`): use 85 on
+  pre-live, recheck which ids production offers once approved. Push secrets with `npx wrangler secret put`
+  (Wrangler is logged into Rahat's personal Cloudflare account).
 - App and web: `passage()` calls the Worker URL (`EXPO_PUBLIC_QURAN_URL` / `VITE_QURAN_URL`). The app caches every
   passage to disk (`Paths.document/quran/<surah>-<from>-<to>.json`) so results reopen offline. At the mosque with no
   signal, recognition still works and the text fills in when the phone is back online; show the surah names and ayah

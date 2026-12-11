@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { FlatList, StyleSheet, Text, View } from "react-native";
+import { FlatList, Linking, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { SymbolView } from "expo-symbols";
@@ -73,6 +73,19 @@ export default function Home() {
               with its meaning.
             </Text>
           </Animated.View>
+        }
+        ListFooterComponent={
+          <Text style={styles.credits}>
+            Recitation recognition by{" "}
+            <Text style={styles.creditsLink} onPress={() => Linking.openURL("https://tilawa.dev")}>
+              Tilawa (tilawa.dev)
+            </Text>{" "}
+            by Yazin, CC BY 4.0. Quran text and translation from the{" "}
+            <Text style={styles.creditsLink} onPress={() => Linking.openURL("https://quran.foundation")}>
+              Quran Foundation
+            </Text>
+            . Reference text from Tanzil.
+          </Text>
         }
         renderItem={({ item, index }) => {
           const d = new Date(item.startedAt);
@@ -164,4 +177,6 @@ const styles = StyleSheet.create({
   rowTitle: { color: colors.cream, fontSize: 17, fontWeight: "600" },
   rowDate: { color: colors.muted, fontSize: 14, fontWeight: "400" },
   rowMeta: { color: colors.muted, fontSize: 14, marginTop: 2 },
+  credits: { color: colors.muted, fontSize: 12, lineHeight: 18, textAlign: "center", marginTop: 36, opacity: 0.8 },
+  creditsLink: { color: colors.accentLight },
 });

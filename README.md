@@ -34,7 +34,15 @@ Set `QF_CLIENT_ID` and `QF_CLIENT_SECRET` for the Quran Foundation API. See `ser
 
 ## Credits
 
-- **Recognition:** [Tilawa](https://tilawa.dev) (`@tilawa/core`, MIT; v3 models CC BY 4.0).
+**Saff is built on [Tilawa](https://tilawa.dev)** by Yazin ([@yazinsai](https://github.com/yazinsai),
+[github.com/yazinsai/tilawa](https://github.com/yazinsai/tilawa)). Tilawa's speech model and tracker do the work of
+hearing the recitation and finding where it is in the Quran; Saff runs them over a whole congregational prayer and
+turns the result into rak'ahs, surahs and ayahs. `@tilawa/core` is MIT licensed; the v3 models are CC BY 4.0,
+credited as "Tilawa (tilawa.dev)" with the sources listed in its
+[model card](https://github.com/yazinsai/tilawa/blob/main/docs/model-card.md).
+
+Also used:
+
 - **Quran text and translation:** [Quran Foundation](https://quran.foundation) Content API; Sahih International English translation.
 - **Quran reference text:** [Tanzil](https://tanzil.net) (through Tilawa's reference).
 - **Runtime:** ONNX Runtime (MIT), Expo, React Native, Hono.

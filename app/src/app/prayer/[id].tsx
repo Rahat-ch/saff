@@ -126,8 +126,8 @@ export default function PrayerDetail() {
         </Animated.View>
       )}
 
-      {audioFile(prayer.id).exists ? (
-        <Pressable onPress={() => Sharing.shareAsync(audioFile(prayer.id).uri)} style={styles.share} hitSlop={10}>
+      {audioFile(prayer).exists ? (
+        <Pressable onPress={() => Sharing.shareAsync(audioFile(prayer).uri)} style={styles.share} hitSlop={10}>
           <SymbolView name="square.and.arrow.up" tintColor={colors.muted} size={15} />
           <Text style={styles.shareText}>Share the recording</Text>
         </Pressable>

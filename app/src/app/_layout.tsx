@@ -15,7 +15,7 @@ SplashScreen.preventAutoHideAsync();
 // Pick up over-the-air fixes when the app comes back to the foreground.
 function useForegroundUpdateCheck() {
   useEffect(() => {
-    if (__DEV__) return;
+    if (__DEV__ || !Updates.isEnabled) return;
     const sub = AppState.addEventListener("change", async (state) => {
       if (state !== "active") return;
       try {

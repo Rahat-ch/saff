@@ -22,6 +22,7 @@ import { colors, fonts } from "../theme";
 import { EASE_OUT, PressScale } from "../ui";
 
 function summary(p: Prayer): string {
+  if (p.status === "recording") return "Listening…";
   if (p.status === "analyzing") return "Finding the ayahs…";
   if (p.status === "error") return "Couldn't analyze · tap to retry";
   if (p.status === "recorded") return "Not analyzed yet";

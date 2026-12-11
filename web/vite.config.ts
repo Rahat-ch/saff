@@ -1,6 +1,6 @@
 import { defineConfig } from "vite";
 
-// In development, /api goes to the local Saff server.
+// Static build: relative asset paths so it works under a GitHub Pages subpath (/saff/).
 export default defineConfig({
-  server: { proxy: { "/api": "http://localhost:8787" } },
+  base: "./",
 });

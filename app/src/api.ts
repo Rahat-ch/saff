@@ -103,7 +103,8 @@ function reflectionsFile(surah: number, from: number, to: number) {
 async function loadReflections(surah: number, from: number, to: number): Promise<Reflections> {
   const file = reflectionsFile(surah, from, to);
   try {
-    const r = await fetch(`${QURAN_URL}/reflections?surah=${surah}&from=${from}&to=${to}`);
+    // v=2: replies with each post's full text. A new URL, so iOS doesn't serve an older reply from its HTTP cache.
+    const r = await fetch(`${QURAN_URL}/reflections?v=2&surah=${surah}&from=${from}&to=${to}`);
     if (!r.ok) throw new Error(String(r.status));
     const data: Reflections = await r.json();
     try {

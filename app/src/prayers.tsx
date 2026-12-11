@@ -15,6 +15,7 @@ import {
   type RecorderState,
 } from "expo-audio";
 import { recognizeFile, prepare, isReady, warmUp } from "./recognizer";
+import { stopContext } from "./endOfRecitation";
 import { audioFile, beginRecording, deletePrayer, finishRecording, listPrayers, recoverInterrupted, savePrayer, type Prayer } from "./store";
 
 // 16 kHz mono 16-bit WAV: what the recognizer wants, and still readable if the app is closed mid-recording
@@ -111,7 +112,8 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
         }
       }
       report(0);
-      const result = await recognizeFile(audioFile(p).uri, report);
+      // Stop analyzing once the recited rak'ahs are over (Maghrib, Isha: the silent rak'ahs hold nothing to find).
+      const result = await recognizeFile(audioFile(p).uri, report, stopContext(new Date(p.startedAt), p.name));
       await update({ ...analyzing, status: "done", result });
       // Privacy: once the ayahs are identified, the prayer audio isn't needed. Keep only the results.
       try {

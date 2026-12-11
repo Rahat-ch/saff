@@ -2,11 +2,12 @@
 // The model (~25 MB) and the Quran reference (~8.5 MB) download once into Documents/tilawa (not Caches, so iOS
 // doesn't purge them before a prayer at a mosque with no signal). After that, recognition needs no network.
 import { Directory, File, Paths } from "expo-file-system";
-import { MODEL_REGISTRY, REFERENCE, DEFAULTS, type EngineEvent, type ReferenceAssetV3 } from "@tilawa/core";
+import { MODEL_REGISTRY, REFERENCE, DEFAULTS, type ReferenceAssetV3 } from "@tilawa/core";
 import { createTilawa, type NativeModelStorage, type Tilawa } from "@tilawa/core/react-native";
 import type { Recognition } from "./api";
-import { levelDb, summarize, type Lock } from "./summarize";
-import { parseWavHeader, pcm16ToMono } from "./wav";
+import { summarize } from "./summarize";
+import { Analysis, type AnalysisResult, type ByteSource } from "./analysis";
+import type { StopContext } from "./endOfRecitation";
 
 const TIER = "lite" as const;
 const tier = MODEL_REGISTRY.tiers.find((t) => t.tier === TIER)!;
@@ -132,69 +133,85 @@ export function warmUp() {
 
 const yieldToUi = () => new Promise<void>((r) => setTimeout(r, 0));
 
+/** Reads a recording that may still be growing, opening it per call so the recorder's file is never held open. */
+function fileSource(uri: string): ByteSource {
+  return {
+    size() {
+      const f = new File(uri);
+      if (!f.exists) throw new Error("The recording is missing");
+      const h = f.open();
+      try {
+        return h.size ?? 0;
+      } finally {
+        h.close();
+      }
+    },
+    async read(offset, length) {
+      const h = new File(uri).open();
+      try {
+        h.offset = offset;
+        return await h.readBytes(length);
+      } finally {
+        h.close();
+      }
+    },
+  };
+}
+
+function toRecognition(tilawa: Tilawa, r: AnalysisResult, t0: number): Recognition {
+  const summary = summarize(r.locks, { levels: r.levels });
+  return {
+    durationSec: r.durationSec,
+    processingSec: Math.round((Date.now() - t0) / 100) / 10,
+    model: { id: tilawa.model.id, tier: tilawa.model.tier ?? TIER },
+    rakahs: summary.rakahs,
+    ayahs: summary.ayahs.map(({ surah, ayah, timeSec }) => ({ surah, ayah, timeSec })),
+    levels: r.levels.map((l) => Math.round(l * 10) / 10),
+    ...(r.stoppedAtSec !== undefined ? { stoppedAtSec: r.stoppedAtSec } : {}),
+  };
+}
+
 let queue: Promise<unknown> = Promise.resolve();
+/** Batch jobs queued or running. */
+let pending = 0;
 
 /**
  * Runs tilawa over a WAV recording on the phone and summarizes it by rak'ah. Reads 1 s at a time, so a
- * 3-hour taraweeh never sits in memory whole. `onProgress` gets the fraction of audio processed.
+ * 3-hour taraweeh never sits in memory whole. `onProgress` gets the fraction of audio processed. With `stop`, the
+ * analysis ends once the recited rak'ahs are over (see endOfRecitation.ts).
  */
-export function recognizeFile(uri: string, onProgress?: (fraction: number) => void): Promise<Recognition> {
+export function recognizeFile(
+  uri: string,
+  onProgress?: (fraction: number) => void,
+  stop: StopContext | null = null,
+): Promise<Recognition> {
+  pending++;
   // One at a time: inference is CPU-bound, and two sessions would only slow each other down.
   const job = queue.then(async () => {
     const tilawa = await getTilawa();
-    const file = new File(uri);
-    if (!file.exists) throw new Error("The recording is missing");
-    const h = file.open();
+    if (!new File(uri).exists) throw new Error("The recording is missing");
     const t0 = Date.now();
+    const analysis = new Analysis(() => tilawa.startFreeRecitation(), stop);
+    let lastYield = Date.now();
     try {
-      const total = h.size ?? 0;
-      const wav = parseWavHeader(h.readBytesSync(Math.min(total, 16384)), total);
-      const frameBytes = 2 * wav.channels;
-      const chunkBytes = wav.sampleRate * frameBytes; // 1 s
-      const session = tilawa.startFreeRecitation();
-      const locks: Lock[] = [];
-      const levels: number[] = []; // dBFS per second, so the summary can tell recitation from silence
-      session.subscribe((e: EngineEvent) => {
-        if (e.type !== "position" || e.state !== "locked") return;
-        const w = e.observed[0]?.word;
-        if (w) locks.push({ surah: w.surah, ayah: w.ayah, timeSec: Math.round(e.timeMs) / 1000 });
+      const r = await analysis.finish(fileSource(uri), {
+        async onChunk(fraction) {
+          if (Date.now() - lastYield <= 120) return;
+          onProgress?.(fraction);
+          await yieldToUi(); // keep animations and touches running
+          lastYield = Date.now();
+        },
       });
-      try {
-        h.offset = wav.dataStart;
-        let done = 0;
-        let lastYield = Date.now();
-        while (done < wav.dataBytes) {
-          const bytes = await h.readBytes(Math.min(chunkBytes, wav.dataBytes - done));
-          if (bytes.length === 0) break;
-          done += bytes.length;
-          const samples = pcm16ToMono(bytes, wav.channels);
-          levels.push(levelDb(samples));
-          await session.pushAudio(samples, wav.sampleRate);
-          if (Date.now() - lastYield > 120) {
-            onProgress?.(done / wav.dataBytes);
-            await yieldToUi(); // keep animations and touches running
-            lastYield = Date.now();
-          }
-        }
-        onProgress?.(1);
-        await session.end();
-      } finally {
-        session.dispose();
-      }
-      const durationSec = Math.round((wav.dataBytes / frameBytes / wav.sampleRate) * 10) / 10;
-      console.info(`[saff] ${durationSec} s of audio recognized on device in ${((Date.now() - t0) / 1000).toFixed(1)} s, ${locks.length} locks`);
-      const summary = summarize(locks, { levels });
-      return {
-        durationSec,
-        processingSec: Math.round((Date.now() - t0) / 100) / 10,
-        model: { id: tilawa.model.id, tier: tilawa.model.tier ?? TIER },
-        rakahs: summary.rakahs,
-        ayahs: summary.ayahs,
-      };
+      onProgress?.(1);
+      console.info(
+        `[saff] ${r.durationSec} s of audio recognized on device in ${((Date.now() - t0) / 1000).toFixed(1)} s, ` +
+          `${r.locks.length} locks` + (r.stoppedAtSec !== undefined ? `, recitation over: stopped at ${r.stoppedAtSec} s` : ""),
+      );
+      return toRecognition(tilawa, r, t0);
     } finally {
-      h.close();
+      analysis.dispose();
     }
   });
-  queue = job.catch(() => {});
+  queue = job.catch(() => {}).finally(() => pending--);
   return job;
 }

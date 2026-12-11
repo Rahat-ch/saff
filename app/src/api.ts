@@ -20,6 +20,10 @@ export type Recognition = {
   model: { id: string; tier: string };
   rakahs: { index: number; segments: Segment[] }[];
   ayahs: { surah: number; ayah: number; timeSec: number }[];
+  /** Loudness, dBFS per second analyzed: lets a later version re-summarize without the audio. */
+  levels?: number[];
+  /** Set when analysis stopped after the recited rak'ahs: seconds of audio analyzed. */
+  stoppedAtSec?: number;
 };
 
 export type Passage = {

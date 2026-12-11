@@ -1,0 +1,65 @@
+:root {
+  --bg: #0f1a17;
+  --card: #16231f;
+  --line: #2a3632;
+  --cream: #f3ead3;
+  --muted: #8f8a7c;
+  --accent: #2f7d62;
+  --accent-light: #6cc3a0;
+  --stop: #8a3b2e;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--cream);
+  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+main { max-width: 720px; margin: 0 auto; padding: 32px 20px 80px; }
+h1 { font-size: 40px; margin: 0; }
+.tagline { color: #b9b29f; margin: 4px 0 0; }
+.panel { background: var(--card); border-radius: 20px; padding: 28px; margin-top: 28px; text-align: center; }
+.lead { margin: 0 0 20px; text-align: left; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+button, label.secondary {
+  font: inherit; font-weight: 600; border: 0; border-radius: 999px; padding: 14px 26px; cursor: pointer;
+}
+.primary { background: var(--accent); color: white; font-size: 18px; }
+.secondary { background: transparent; color: var(--accent-light); border: 1px solid var(--line) !important; }
+.stop { background: var(--stop); color: white; font-size: 18px; }
+.hint { color: var(--muted); font-size: 14px; margin: 16px 0 0; }
+.status { margin: 0; }
+.timer { font-size: 56px; font-weight: 300; margin: 8px 0 20px; font-variant-numeric: tabular-nums; }
+.spinner {
+  width: 28px; height: 28px; margin: 0 auto 12px; border-radius: 50%;
+  border: 3px solid var(--line); border-top-color: var(--accent-light); animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.rakah { margin-top: 32px; }
+.rakah-label { color: var(--muted); font-size: 13px; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px; }
+.fatiha { color: var(--muted); margin: 0 0 10px; }
+.card { background: var(--card); border-radius: 16px; padding: 18px; margin-bottom: 12px; }
+.card-head { display: flex; align-items: center; gap: 12px; }
+.card-head .names { flex: 1; }
+.surah { font-size: 21px; font-weight: 600; margin: 0; }
+.surah-ar { font-size: 26px; font-family: "Amiri", "Geeza Pro", "Noto Naskh Arabic", serif; }
+.meta { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
+.verse { border-top: 1px solid var(--line); padding: 14px 0 4px; margin-top: 10px; }
+.arabic {
+  direction: rtl; text-align: right; font-size: 26px; line-height: 2;
+  font-family: "Amiri", "Geeza Pro", "Noto Naskh Arabic", serif; margin: 0;
+}
+.ayah-num { color: var(--accent-light); font-size: 20px; }
+.translation { color: #d8d1bd; margin: 8px 0 0; }
+.translation a { color: var(--muted); text-decoration: none; }
+.summary { margin-top: 28px; }
+.summary h2 { margin: 0; font-size: 28px; }
+.again { margin-top: 32px; text-align: center; }
+textarea {
+  width: 100%; min-height: 110px; background: var(--card); color: var(--cream); border: 1px solid var(--line);
+  border-radius: 12px; padding: 14px; font: inherit;
+}
+footer { color: var(--muted); font-size: 13px; margin-top: 48px; text-align: center; }
+footer a { color: var(--muted); }
+.error { color: #e0a090; }

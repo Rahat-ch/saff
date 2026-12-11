@@ -73,6 +73,7 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
       }
       await setAudioModeAsync({
         allowsRecording: true,
+        playsInSilentMode: true, // iOS refuses recording unless this is on
         allowsBackgroundRecording: true,
         shouldPlayInBackground: true,
         interruptionMode: "doNotMix",
@@ -82,6 +83,9 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
       setStartedAt(new Date());
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       return true;
+    } catch (e: any) {
+      Alert.alert("Couldn't start listening", String(e?.message ?? e));
+      return false;
     } finally {
       busy.current = false;
     }

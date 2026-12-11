@@ -11,7 +11,8 @@
       "bundleIdentifier": "com.rahatcodes.saff",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "appleTeamId": "WQML2ZS3F2"
     },
     "android": {
       "adaptiveIcon": {

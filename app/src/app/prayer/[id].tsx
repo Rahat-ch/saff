@@ -279,6 +279,7 @@ function CommunityReflections({ segment: s }: { segment: Segment }) {
     from: Rect;
   } | null>(null);
   const cards = useRef(new Map<string, HostInstance>());
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     reflections(s.surah, s.fromAyah, s.toAyah).then(setData, () => setData(null));
@@ -286,16 +287,31 @@ function CommunityReflections({ segment: s }: { segment: Segment }) {
 
   if (!data || data.reflections.length === 0) return null;
   return (
-    <Animated.View entering={FadeIn.duration(400)} style={styles.community}>
-      <View style={styles.communityHead}>
+    <Animated.View
+      entering={FadeIn.duration(400)}
+      layout={LinearTransition.duration(280).easing(EASE_OUT)}
+      style={styles.community}
+    >
+      <PressScale
+        scale={0.985}
+        style={styles.communityHead}
+        onPress={() => {
+          Haptics.selectionAsync();
+          setExpanded(!expanded);
+        }}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+      >
         <SymbolView name="person.2" tintColor={colors.accentLight} size={15} />
-        <Text style={styles.communityTitle}>
-          {data.total > data.reflections.length ? `${data.total} reflections` : "Reflections"} on these ayahs
+        <Text style={[styles.communityTitle, { flex: 1 }]}>
+          {expanded ? "Others' reflections" : "See others' reflections"}
         </Text>
-      </View>
-      {data.reflections.map((r) => (
+        <SymbolView name={expanded ? "chevron.up" : "chevron.down"} tintColor={colors.accentLight} size={12} />
+      </PressScale>
+      {expanded &&
+        data.reflections.map((r) => (
+        <Animated.View key={r.id} entering={FadeInDown.duration(380).easing(EASE_OUT)}>
         <View
-          key={r.id}
           collapsable={false}
           ref={(v) => {
             if (v) cards.current.set(r.id, v);
@@ -331,8 +347,11 @@ function CommunityReflections({ segment: s }: { segment: Segment }) {
             </View>
           </PressScale>
         </View>
-      ))}
-      <Text style={styles.communityCredit}>From QuranReflect by Quran Foundation · tap to read in full</Text>
+        </Animated.View>
+        ))}
+      {expanded && (
+        <Text style={styles.communityCredit}>From QuranReflect by Quran Foundation · tap to read in full</Text>
+      )}
       {shown && (
         <ReflectionSheet reflection={shown.reflection} from={shown.from} passage={s} onClosed={() => setShown(null)} />
       )}
@@ -486,7 +505,7 @@ const styles = StyleSheet.create({
   ayahNumEn: { color: colors.muted },
   reflectBox: { marginTop: 30 },
   community: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line, marginTop: 14, paddingTop: 16, gap: 10 },
-  communityHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  communityHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
   communityTitle: { color: colors.accentLight, fontSize: 14, fontWeight: "600" },
   reflection: { backgroundColor: colors.cardHi, borderRadius: 14, padding: 14, gap: 8 },
   reflectionText: { color: colors.creamSoft, fontSize: 14.5, lineHeight: 21 },

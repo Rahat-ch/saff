@@ -47,7 +47,7 @@ export default function Home() {
       <FlatList
         data={prayers}
         keyExtractor={(p) => p.id}
-        contentContainerStyle={{ paddingTop: insets.top + 24, paddingBottom: insets.bottom + 40, paddingHorizontal: 20 }}
+        contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 40, paddingHorizontal: 20 }}
         ListHeaderComponent={
           <View>
             <Animated.Text entering={FadeInDown.duration(600).easing(EASE_OUT)} style={styles.title}>
@@ -78,6 +78,8 @@ export default function Home() {
             </Text>
           </Animated.View>
         }
+        // The credits sit at the bottom of the screen when the list is short.
+        ListFooterComponentStyle={{ flexGrow: 1, justifyContent: "flex-end" }}
         ListFooterComponent={
           <Text style={styles.credits}>
             Recitation recognition by{" "}

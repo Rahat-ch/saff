@@ -40,7 +40,15 @@
       "@bacons/apple-targets",
       "expo-router",
       "expo-font",
-      "expo-splash-screen",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 140,
+          "resizeMode": "contain",
+          "backgroundColor": "#0f1a17"
+        }
+      ],
       "./plugins/with-ort.js"
     ],
     "scheme": "saff",

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import * as Sharing from "expo-sharing";
@@ -19,6 +19,7 @@ export default function PrayerDetail() {
   const { prayers, analyze, update, progress } = usePrayers();
   const prayer = prayers.find((p) => p.id === id);
   const [reflection, setReflection] = useState(prayer?.reflection ?? "");
+  const scroll = useRef<ScrollViewInstance>(null);
 
   if (!prayer) return null;
   const started = new Date(prayer.startedAt);
@@ -34,7 +35,10 @@ export default function PrayerDetail() {
 
   return (
     <ScrollView
-      contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 60, paddingHorizontal: 20 }}
+      ref={scroll}
+      // Leaves room for the keyboard, so the reflection box stays visible while typing.
+      automaticallyAdjustKeyboardInsets
+      contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24, paddingHorizontal: 20 }}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive"
     >
@@ -120,10 +124,14 @@ export default function PrayerDetail() {
             value={reflection}
             onChangeText={setReflection}
             onBlur={saveReflection}
+            // The box is the last thing on the page: once the keyboard is up, scroll it into view.
+            onFocus={() => setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 300)}
           />
         </Animated.View>
       )}
 
+      {/* Pushes the note below to the bottom of the screen when the page is short. */}
+      <View style={{ flexGrow: 1, minHeight: 32 }} />
       {audioFile(prayer).exists ? (
         <Pressable onPress={() => Sharing.shareAsync(audioFile(prayer).uri)} style={styles.share} hitSlop={10}>
           <SymbolView name="square.and.arrow.up" tintColor={colors.muted} size={15} />
@@ -252,6 +260,6 @@ const styles = StyleSheet.create({
   ayahNumEn: { color: colors.muted },
   reflectBox: { marginTop: 30 },
   input: { backgroundColor: colors.card, color: colors.cream, borderRadius: 16, padding: 16, minHeight: 120, fontSize: 16, lineHeight: 22, textAlignVertical: "top" },
-  share: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 32, alignSelf: "center" },
+  share: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "center" },
   shareText: { color: colors.muted, fontSize: 14 },
 });

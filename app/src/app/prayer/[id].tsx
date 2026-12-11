@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from "react-native";
+import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import * as Sharing from "expo-sharing";
 import { SymbolView } from "expo-symbols";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from "react-native-reanimated";
-import { passage, type Passage, type Segment } from "../../api";
+import { passage, reflections, type Passage, type Reflections, type Segment } from "../../api";
 import { usePrayers } from "../../prayers";
 import { audioFile } from "../../store";
 import { prayerMenu, renamePrayer } from "../../prayerActions";
@@ -242,6 +242,60 @@ function SegmentCard({ segment: s }: { segment: Segment }) {
             </Text>
           </Animated.View>
         ))}
+      {open && data && <CommunityReflections segment={s} />}
+    </Animated.View>
+  );
+}
+
+/**
+ * What others reflected on the same ayahs, from QuranReflect (read only, no sign-in). Hidden when there are none
+ * or there's no signal and no earlier copy.
+ */
+function CommunityReflections({ segment: s }: { segment: Segment }) {
+  const [data, setData] = useState<Reflections | null>(null);
+
+  useEffect(() => {
+    reflections(s.surah, s.fromAyah, s.toAyah).then(setData, () => setData(null));
+  }, [s.surah, s.fromAyah, s.toAyah]);
+
+  if (!data || data.reflections.length === 0) return null;
+  return (
+    <Animated.View entering={FadeIn.duration(400)} style={styles.community}>
+      <View style={styles.communityHead}>
+        <SymbolView name="person.2" tintColor={colors.accentLight} size={15} />
+        <Text style={styles.communityTitle}>
+          {data.total > data.reflections.length ? `${data.total} reflections` : "Reflections"} on these ayahs
+        </Text>
+      </View>
+      {data.reflections.map((r) => (
+        <PressScale
+          key={r.id}
+          scale={0.985}
+          style={styles.reflection}
+          onPress={() => {
+            Haptics.selectionAsync();
+            Linking.openURL(r.url);
+          }}
+          accessibilityHint="Opens the full reflection on QuranReflect"
+        >
+          <Text style={styles.reflectionText} numberOfLines={4}>
+            {r.excerpt}
+          </Text>
+          <View style={styles.reflectionMeta}>
+            <Text style={styles.reflectionAuthor} numberOfLines={1}>
+              {r.author.name}
+              {r.author.verified ? " ✓" : ""} · {r.kind}
+            </Text>
+            {r.likes > 0 && (
+              <View style={styles.likes}>
+                <SymbolView name="heart" tintColor={colors.muted} size={12} />
+                <Text style={styles.reflectionAuthor}>{r.likes}</Text>
+              </View>
+            )}
+          </View>
+        </PressScale>
+      ))}
+      <Text style={styles.communityCredit}>From QuranReflect by Quran Foundation · tap to read in full</Text>
     </Animated.View>
   );
 }
@@ -279,6 +333,15 @@ const styles = StyleSheet.create({
   translation: { color: colors.creamSoft, fontSize: 15.5, lineHeight: 23, marginTop: 6 },
   ayahNumEn: { color: colors.muted },
   reflectBox: { marginTop: 30 },
+  community: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line, marginTop: 14, paddingTop: 16, gap: 10 },
+  communityHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  communityTitle: { color: colors.accentLight, fontSize: 14, fontWeight: "600" },
+  reflection: { backgroundColor: colors.cardHi, borderRadius: 14, padding: 14, gap: 8 },
+  reflectionText: { color: colors.creamSoft, fontSize: 14.5, lineHeight: 21 },
+  reflectionMeta: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  reflectionAuthor: { color: colors.muted, fontSize: 12.5, flexShrink: 1 },
+  likes: { flexDirection: "row", alignItems: "center", gap: 4 },
+  communityCredit: { color: colors.muted, fontSize: 11.5, marginTop: 2 },
   input: { backgroundColor: colors.card, color: colors.cream, borderRadius: 16, padding: 16, minHeight: 120, fontSize: 16, lineHeight: 22, textAlignVertical: "top" },
   share: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "center" },
   shareText: { color: colors.muted, fontSize: 14 },

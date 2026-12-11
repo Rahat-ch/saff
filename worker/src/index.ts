@@ -1,9 +1,11 @@
 // Saff's only cloud piece: Quran text and translation from the Quran Foundation Content API.
 // Recognition runs on the phone or in the browser; this Worker exists so the QF client_secret never ships in an app.
 //
-// GET /passage?surah=87&from=1&to=19  ->  Passage JSON (see src/quran.ts)
+// GET /passage?surah=87&from=1&to=19      ->  Passage JSON (see src/quran.ts)
+// GET /reflections?surah=112&from=1&to=4  ->  public QuranReflect reflections on those ayahs (src/reflect.ts, read only)
 // GET /health                         ->  which source and translation are in use
 import { PassageError, QuranSource, type Passage } from "./quran.ts";
+import { ReflectError, ReflectSource } from "./reflect.ts";
 
 export interface Env {
   QF_CLIENT_ID?: string;
@@ -20,12 +22,38 @@ const CORS = {
   "Access-Control-Allow-Methods": "GET, OPTIONS",
   "Access-Control-Max-Age": "86400",
 };
+// Reflections change slowly: a few hours is fresh enough.
+const REFLECTIONS_CACHE_SECONDS = 60 * 60 * 6;
 // The Quran text doesn't change: cache passages at the edge and in clients for a long time.
 const CACHE_SECONDS = 60 * 60 * 24 * 30;
 
 // Per isolate: keeps the QF token and in-memory passages between requests.
 let qf: { key: string; source: QuranSource } | undefined;
 let publicSource: QuranSource | undefined;
+let reflect: { key: string; source: ReflectSource } | undefined;
+
+function reflectSource(env: Env): ReflectSource {
+  if (!env.QF_CLIENT_ID || !env.QF_CLIENT_SECRET) throw new ReflectError(503, "reflections need Quran Foundation credentials");
+  const key = `${env.QF_CLIENT_ID}:${env.QF_ENV}`;
+  if (reflect?.key !== key) {
+    reflect = { key, source: new ReflectSource({ clientId: env.QF_CLIENT_ID, clientSecret: env.QF_CLIENT_SECRET, env: env.QF_ENV }) };
+  }
+  return reflect.source;
+}
+
+async function reflections(url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const surah = int(url.searchParams.get("surah"));
+  const from = int(url.searchParams.get("from"));
+  const to = int(url.searchParams.get("to"));
+  const key = new Request(`${url.origin}/reflections?surah=${surah}&from=${from}&to=${to}`);
+  const cache = (caches as unknown as { default: Cache }).default;
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  const result = await reflectSource(env).onAyahs(surah, from, to);
+  const res = json(result, 200, { "Cache-Control": `public, max-age=${REFLECTIONS_CACHE_SECONDS}` });
+  ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
+}
 
 function sources(env: Env) {
   const key = `${env.QF_CLIENT_ID}:${env.QF_ENV}:${env.QF_SCOPE}`;
@@ -87,6 +115,7 @@ export default {
         const { primary } = sources(env);
         return json({ ok: true, source: primary ? `quran-foundation-${primary.env}` : "quran.com-public", translation: int(env.QF_TRANSLATION ?? "") || 85 });
       }
+      if (url.pathname === "/reflections") return await reflections(url, env, ctx);
       if (url.pathname !== "/passage") return json({ error: "not found" }, 404);
       // Edge cache keyed on the normalized query, so ?to=7&from=1 and ?from=1&to=7 share an entry.
       const key = new Request(`${url.origin}/passage?surah=${url.searchParams.get("surah")}&from=${url.searchParams.get("from")}&to=${url.searchParams.get("to")}`);
@@ -98,7 +127,7 @@ export default {
       if (res.headers.get("X-Saff-Source")?.startsWith("quran-foundation")) ctx.waitUntil(cache.put(key, res.clone()));
       return res;
     } catch (e) {
-      const status = e instanceof PassageError ? e.status : 500;
+      const status = e instanceof PassageError || e instanceof ReflectError ? e.status : 500;
       return json({ error: (e as Error).message }, status);
     }
   },

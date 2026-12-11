@@ -76,3 +76,53 @@ export function passage(surah: number, from: number, to: number): Promise<Passag
   }
   return p;
 }
+
+/** Public QuranReflect reflections on a passage, from the Worker (read only; see worker/src/reflect.ts). */
+export type Reflection = {
+  id: string;
+  author: { name: string; username: string; verified: boolean; avatar: string | null };
+  kind: string;
+  excerpt: string;
+  truncated: boolean;
+  likes: number;
+  comments: number;
+  publishedAt: string;
+  url: string;
+};
+export type Reflections = { surah: number; from: number; to: number; total: number; reflections: Reflection[] };
+
+const reflectionsCache = new Map<string, Promise<Reflections>>();
+
+function reflectionsFile(surah: number, from: number, to: number) {
+  return new File(quranDir, `reflections-${surah}-${from}-${to}.json`);
+}
+
+/** Fresh from the network when there is signal; the last copy on this phone when there isn't. */
+async function loadReflections(surah: number, from: number, to: number): Promise<Reflections> {
+  const file = reflectionsFile(surah, from, to);
+  try {
+    const r = await fetch(`${QURAN_URL}/reflections?surah=${surah}&from=${from}&to=${to}`);
+    if (!r.ok) throw new Error(String(r.status));
+    const data: Reflections = await r.json();
+    try {
+      if (!quranDir.exists) quranDir.create({ intermediates: true });
+      if (!file.exists) file.create();
+      file.write(JSON.stringify(data));
+    } catch {}
+    return data;
+  } catch (e) {
+    if (file.exists) return JSON.parse(await file.text());
+    throw e;
+  }
+}
+
+export function reflections(surah: number, from: number, to: number): Promise<Reflections> {
+  const key = `${surah}:${from}-${to}`;
+  let p = reflectionsCache.get(key);
+  if (!p) {
+    p = loadReflections(surah, from, to);
+    p.catch(() => reflectionsCache.delete(key));
+    reflectionsCache.set(key, p);
+  }
+  return p;
+}

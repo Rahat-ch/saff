@@ -67,6 +67,8 @@ Mac real-time factor 0.024 (lite) / 0.032 (full). **Phone speed is unmeasured** 
 - **Simulator (Release, M-series Mac): icf-3, 574 s of audio, in 43.8 s** (including model load), result identical
   to Node with the lite model: rak'ah 1 = 1:4-7, 20:2-24, 112:2-3; rak'ah 2 = 1:3-7, 87:3-19. The lite model locks a
   few ayahs late and keeps the 112 false hit; the full model (94% recall) did better on Node.
+- **iPhone 16 Pro Max (Release, 2 threads): icf-3 in 51.9 s** (real-time factor 0.09, so a 10-minute prayer takes
+  under a minute), same result as the simulator and Node. Well under the 2-minute bar: no need for live streaming.
 - **Step 3 done: Worker deployed** at `https://saff-quran.rahat-19b.workers.dev` (`worker/`, secrets pushed).
   **Pre-live QF only holds surahs 1 and 2**: other surahs fall back to api.quran.com with the same translation (85),
   marked `X-Saff-Source: quran.com-public`. Production credentials fix this (set `QF_ENV=production` in

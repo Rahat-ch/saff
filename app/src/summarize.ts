@@ -159,8 +159,15 @@ export const FATIHA_LEAD_SEC_PER_AYAH = 5;
 export const MAX_MISSING_OPENING_AYAHS = 2;
 /** How far back to look for audible recitation, per missing opening ayah. */
 export const OPENING_LEAD_SEC_PER_AYAH = 6;
-/** A second counts as voiced when it's this many dB above the recording's quiet floor (its 10th percentile). */
+/**
+ * A second counts as voiced when it's this many dB above the recording's quiet floor (its 10th percentile), or
+ * half of the recording's spread (10th to 90th percentile) when that is less. A phone among the congregation under
+ * a loud PA and room noise hears recitation only ~6 dB above the quiet between rak'ahs (Jumu'ah 11 Dec 2026: 112:1
+ * was missed with a fixed 8 dB); the ICF recordings spread 16-36 dB, so 8 dB applies to them unchanged.
+ */
 export const VOICED_ABOVE_FLOOR_DB = 8;
+/** ...but never less than this, so flicker in a flat recording (silence, steady noise) isn't taken for a voice. */
+export const MIN_VOICED_ABOVE_FLOOR_DB = 3;
 
 /** Loudness of one stretch of mono samples, in dBFS. */
 export function levelDb(samples: Float32Array): number {
@@ -226,9 +233,11 @@ function misheardOpenings(locks: Lock[]): Set<Lock> {
 function voicedSeconds(levels: number[], from: number, to: number): number {
   const sorted = [...levels].sort((a, b) => a - b);
   const floor = sorted[Math.floor(sorted.length * 0.1)] ?? -120;
+  const loud = sorted[Math.floor(sorted.length * 0.9)] ?? floor;
+  const above = Math.max(MIN_VOICED_ABOVE_FLOOR_DB, Math.min(VOICED_ABOVE_FLOOR_DB, (loud - floor) / 2));
   let n = 0;
   for (let t = Math.max(0, Math.floor(from)); t < Math.min(levels.length, Math.floor(to)); t++) {
-    if (levels[t]! > floor + VOICED_ABOVE_FLOOR_DB) n++;
+    if (levels[t]! > floor + above) n++;
   }
   return n;
 }

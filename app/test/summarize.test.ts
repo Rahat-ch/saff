@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { dedupe, levelDb, summarize, type Lock } from "../src/summarize.ts";
 
 // Locks from a compact spec: "1:1-7" adds one lock per ayah, "87:3,87:6" adds single locks; 10 s apart.
@@ -176,6 +177,21 @@ test("a misheard Fatiha joined to an earlier lone hit of the same surah: both go
 test("a surah ending well before the next Fatiha is kept", () => {
   const s = summarize(at("1:1@0 1:7@30 112:1@50 112:4@60 1:4@120 1:7@130"));
   assert.deepEqual(segs(s), ["1:1-7 112:1-4", "1:1-7"]);
+});
+
+// Jumu'ah, 11 Dec 2026: the phone heard recitation only ~6 dB above the quiet between rak'ahs (PA + room noise).
+const jumuah = JSON.parse(readFileSync(new URL("./fixtures/jumuah-2026-12-11.json", import.meta.url), "utf8")) as {
+  locks: Lock[];
+  levels: number[];
+};
+
+test("a low-contrast recording still extends a surah locked at ayah 2 (Jumu'ah 11 Dec: Al-Ikhlas)", () => {
+  assert.deepEqual(segs(summarize(jumuah.locks, { levels: jumuah.levels })), ["1:1-7 2:284-286", "1:1-7 112:1-4"]);
+});
+
+test("a flat recording (no voice anywhere) doesn't extend", () => {
+  const flat = Array.from({ length: 300 }, (_, t) => -50 + (t % 3) * 0.5);
+  assert.deepEqual(segs(summarize(at("1:4@45 1:7@55 20:2@81 20:3@85 20:4@90"), { levels: flat })), ["1:1-7 20:2-4"]);
 });
 
 test("levelDb", () => {

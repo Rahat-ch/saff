@@ -188,6 +188,40 @@ function misheardBeforeFatiha(locks: Lock[]): Set<Lock> {
   return out;
 }
 
+/** A misheard opening covers at most this many ayahs of the wrong surah, all near its start. */
+export const MAX_MISHEARD_OPENING_AYAHS = 3;
+export const MISHEARD_OPENING_MAX_AYAH = 5;
+/** ...and the right surah takes over within this many seconds. */
+export const MISHEARD_OPENING_GAP_SEC = 15;
+
+/**
+ * Surahs that open alike: As-Sajdah 32:1-2 ("Alif Lam Mim. Tanzilu l-kitabi la rayba fih") sounds like Al-Baqarah
+ * 2:1-2 ("Alif Lam Mim. Dhalika l-kitabu la rayba fih"), so tilawa can lock a few opening ayahs of the wrong surah
+ * before finding the right one. A short run near the start of one surah, followed within seconds by another surah
+ * that picks up at about the same ayah and carries on (3+ ayahs), is that surah's opening misheard. Its time is
+ * then free for completeOpenings to extend the right surah back to ayah 1. (Fajr, Friday 11 Dec 2026: 2:2-3, then
+ * 32:3-22.)
+ */
+function misheardOpenings(locks: Lock[]): Set<Lock> {
+  const out = new Set<Lock>();
+  const runs = runsOf(locks);
+  runs.forEach((run, i) => {
+    const next = runs[i + 1];
+    const surah = run[0]!.surah;
+    if (!next || surah === FATIHA || next[0]!.surah === FATIHA) return;
+    const maxAyah = Math.max(...run.map((l) => l.ayah));
+    const takesOver =
+      distinctAyahs(next) >= 3 &&
+      next[0]!.ayah >= 2 &&
+      next[0]!.ayah <= maxAyah + 2 &&
+      next[0]!.timeSec - run[run.length - 1]!.timeSec <= MISHEARD_OPENING_GAP_SEC;
+    if (takesOver && distinctAyahs(run) <= MAX_MISHEARD_OPENING_AYAHS && maxAyah <= MISHEARD_OPENING_MAX_AYAH) {
+      for (const l of run) out.add(l);
+    }
+  });
+  return out;
+}
+
 /** Whether at least `seconds` whole seconds in [from, to) are voiced. */
 function voicedSeconds(levels: number[], from: number, to: number): number {
   const sorted = [...levels].sort((a, b) => a - b);
@@ -220,6 +254,7 @@ function completeOpenings(segments: Segment[], levels: number[] | undefined): Se
 export function summarize(input: Lock[], options: SummarizeOptions = {}): Summary {
   const all = dedupe(input);
   const misheard = misheardBeforeFatiha(all);
+  for (const l of misheardOpenings(all.filter((l) => !misheard.has(l)))) misheard.add(l);
   const locks = dedupe(all.filter((l) => !misheard.has(l)));
   const stray = strayLocks(locks);
   // Dropping strays can make two runs of the same surah adjacent; recomputing joins them.

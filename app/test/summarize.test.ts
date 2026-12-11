@@ -182,3 +182,31 @@ test("levelDb", () => {
   assert.equal(levelDb(new Float32Array(16000)), -120);
   assert.ok(Math.abs(levelDb(new Float32Array(16000).fill(0.5)) - -6.02) < 0.01);
 });
+
+// Fajr, Friday 11 Dec 2026 (iPhone, lite): As-Sajdah's opening locked as Al-Baqarah 2:2-3, then 32:3 onwards.
+const sajdahFajr = "1:3@29 1:7@44.7 2:2@78.5 2:3@85.5 32:3@89.6 32:4@115.9 32:5@151.6 32:14@324.6 32:15@345 32:16@370.6 32:22@514";
+
+test("a look-alike opening of another surah is As-Sajdah misheard (Fajr 11 Dec: 2:2-3 then 32:3-22)", () => {
+  const s = summarize(at(sajdahFajr), { levels: levels(600, [25, 46], [76, 520]) });
+  assert.deepEqual(segs(s), ["1:1-7 32:1-22"]);
+  assert.deepEqual(s.dropped.map((l) => `${l.surah}:${l.ayah}`), ["2:2", "2:3"]);
+});
+
+test("without loudness the misheard opening still goes, and As-Sajdah starts where it was locked", () => {
+  assert.deepEqual(segs(summarize(at(sajdahFajr))), ["1:1-7 32:3-22"]);
+});
+
+test("the sajdah of recitation (prostrating after 32:15) doesn't split the surah", () => {
+  const s = summarize(at("1:3@29 1:7@44.7 32:3@89.6 32:4@115.9 32:13@294.5 32:14@324.6 32:15@345 32:16@370.6 32:22@514"));
+  assert.deepEqual(segs(s), ["1:1-7 32:3-22"]);
+});
+
+test("a whole short surah followed by the next one from its first ayah is kept (112 then 113)", () => {
+  const s = summarize(at("1:1@0 1:7@30 112:1@40 112:2@43 112:3@46 112:4@49 113:1@55 113:2@58 113:3@61 113:4@64 113:5@67"));
+  assert.deepEqual(segs(s), ["1:1-7 112:1-4 113:1-5"]);
+});
+
+test("a passage ending at a high ayah before another surah is kept", () => {
+  const s = summarize(at("1:1@0 1:7@30 59:22@40 59:23@50 59:24@60 87:2@70 87:3@73 87:4@76"));
+  assert.deepEqual(segs(s), ["1:1-7 59:22-24 87:2-4"]);
+});

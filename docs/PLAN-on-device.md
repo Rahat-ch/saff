@@ -137,6 +137,9 @@ deploy to GitHub Pages from the repo (no extra account needed). Judges need "a p
 - **On Rahat's iPhone:** needs Rahat signed into Xcode with his personal Apple ID (Xcode → Settings → Accounts; not done
   yet). Then set `ios.appleTeamId` in `app/app.json` (the widget plugin needs it) and
   `npx expo run:ios --device --configuration Release`. iPhone 16 Pro Max is paired with this Mac.
+- **Apple account warning:** Rahat's Apple ID (rahat.c01@gmail.com) is also a member of **Yabai Labs, LLC**'s team.
+  Always sign Saff with Rahat's personal team, never Yabai Labs. His individual enrollment was submitted 2026-12-10 and
+  shows as "Rahat Chowdhury (Pending)". Until approved, phone builds use the free "Personal Team" (7-day builds).
 - **TestFlight:** needs Rahat's personal Apple Developer enrollment (not Yabai Labs / bentoanime: this Mac's EAS CLI
   is logged into bentoanime; switch first). `app/eas.json` mirrors Bento's profiles; fill `submit.production.ios`.
   First external build needs Beta App Review (24–48 h), so submit by Friday evening.

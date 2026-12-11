@@ -1,0 +1,151 @@
+# Plan: move Saff to on-device recognition (no server)
+
+Written 2026-12-10, evening. Hackathon deadline: **Sun 13 Dec 2026, 11:59 PM EST** (BuildGood, Quran track).
+
+## Goal
+
+Rahat decided: **no server.** Recognition runs on the iPhone, and the web app runs fully in the browser
+(static hosting, e.g. GitHub Pages). The iPhone app must work at the mosque with no network after first setup.
+
+## Where things stand
+
+Repo `~/dev/saff` (public, github.com/Rahat-ch/saff, branch `main`). Read `README.md` and
+`docs/research/takbir-widget-and-hackathon-plan-2026-12-10.md` (rules, iOS limits) and
+`docs/model-gate-2026-12-10.md` (accuracy).
+
+| Part | State |
+|---|---|
+| `app/` Expo SDK 58, RN 0.88.2, expo-router (`src/app/`), Reanimated, haptics | Built. Home, listening screen (breathing rings), prayer results, reflection notes. Runs in the iOS simulator. |
+| `app/targets/widget` | Home Screen, Lock Screen and iOS 18 control widgets, tap-to-start via `saff://pray` (route `src/app/pray.tsx`). Builds. Untested on device. |
+| `app/patches/expo-modules-jsi+58.0.24.patch` | Needed for Xcode 26.2 (Swift 6.2 data-race error). Applied on `npm install` via patch-package. |
+| `app/src/api.ts` | **Still calls the server** (`EXPO_PUBLIC_API_URL`, default `http://192.168.1.91:8787`) for `/api/recognize` and `/api/passage`. This is what gets replaced. |
+| `server/` | Hono server: tilawa recognition (`src/recognize.ts`), rak'ah summarizer (`src/summarize.ts`, 24 tests), Quran Foundation client with quran.com fallback (`src/quran.ts`). **Being retired**, but `summarize.ts` and `quran.ts` are the code to port. |
+| `web/` | Vite app. **May already be in progress:** the previous session started an agent converting it to in-browser recognition with `@tilawa/core/web`. Check `git log -- web/` and `git status` first. If it's not done, see step 5. |
+| Recordings | `recordings/icf/icf-1..4.m4a` (Islamic Center of Frisco, gitignored). Expected results in `recordings/icf/labels.txt`. |
+
+Accuracy (tilawa v3, Node): lite model caught 89% of ayahs on far-field phone recordings, full model 94%, ~98% precision.
+Mac real-time factor 0.024 (lite) / 0.032 (full). **Phone speed is unmeasured** (tilawa docs: "treat phone performance as unknown").
+
+## Build commands (this Mac)
+
+- `xcode-select` points at CommandLineTools, so prefix iOS commands with
+  `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
+- Prebuild: `cd app && CI=1 npx expo prebuild -p ios --clean` (ios/ is gitignored).
+- Simulator build that needs no Metro and no "Open in Saff?" tap (the dev launcher blocks automation):
+  `cd app/ios && xcodebuild -workspace Saff.xcworkspace -scheme Saff -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build`,
+  then `xcrun simctl install booted build/Build/Products/Release-iphonesimulator/Saff.app` and `xcrun simctl launch booted com.rahatcodes.saff`.
+- Seeding test prayers into the simulator: write `<id>.json` + `<id>.m4a` into
+  `$(xcrun simctl get_app_container booted com.rahatcodes.saff data)/Documents/prayers/` (shape: `Prayer` in `app/src/store.ts`).
+
+## Steps
+
+### 1. Record WAV instead of AAC (app)
+
+Recognition needs PCM. Record 16 kHz mono 16-bit linear PCM directly so no decoder is needed on device:
+in `app/src/prayers.tsx`, replace `RecordingPresets.HIGH_QUALITY` with custom `RecordingOptions`
+(`extension: ".wav"`, iOS `outputFormat: IOSOutputFormat.LINEARPCM`, `sampleRate: 16000`, `numberOfChannels: 1`,
+`linearPCMBitDepth: 16`, `linearPCMIsBigEndian: false`, `linearPCMIsFloat: false`; keep `isMeteringEnabled: true`).
+Check the exact option names in `node_modules/expo-audio/build/Audio.types.d.ts`. 10 minutes ≈ 19 MB, fine.
+Update `store.ts` (`audioFile` uses `.m4a`; make the extension part of the record, keep old `.m4a` prayers readable).
+
+### 2. Run tilawa on device (app) — the main risk
+
+Use `@tilawa/core/react-native` + `onnxruntime-react-native@1.24.3`. tilawa marks this path
+"Experimental, not yet validated on devices". Its docs (`docs/support.md` in yazinsai/tilawa, "Building
+onnxruntime-react-native 1.24.3") list the fixes. iOS needs two, applied from **our own Expo config plugin**
+(`app/plugins/with-ort.js`, written fresh, crediting tilawa's docs):
+
+1. The `onnxruntime-c` pod archive host (`download.onnxruntime.ai`) has returned 404 since 2026-11-30. Point the pod at a
+   podspec JSON whose `source` is
+   `https://github.com/yazinsai/tilawa/releases/download/deps-onnxruntime-c-1.24.3/pod-archive-onnxruntime-c-1.24.3.zip`
+   (sha256 `b7eedc45932bac758ffd057cac0feb3f682269e47750b159e4c865145cbf0a8e`), via
+   `pod 'onnxruntime-c', :podspec => '../plugins/onnxruntime-c.podspec.json'` in the Podfile. Copy the upstream
+   onnxruntime-c 1.24.3 podspec as JSON and replace only `source`.
+2. `OnnxruntimeModule.mm` doesn't compile on RN 0.88 (`unknown type name 'RCTCxxBridge'`). Force-include a header
+   (`ort-rn-compat.h`) declaring `@interface RCTCxxBridge : RCTBridge @property (nonatomic, readonly) void *runtime; @end`
+   into the `onnxruntime-react-native` pod's `OTHER_CFLAGS` in `post_install`.
+
+(Fixes 3 and 4 are Android only; skip.)
+
+Then a new `app/src/recognizer.ts`:
+- `createTilawa({ tier: "lite", storage, pathOf })` from `@tilawa/core/react-native`, created once and kept.
+  `storage` is a `NativeModelStorage` backed by expo-file-system under `Paths.document/tilawa/` (not caches, so iOS
+  doesn't purge it), with `size(key)` and `pathOf(key)` so ONNX Runtime loads the model from its file path.
+  The model (~25 MB) and `ref-v3.json` (~8.5 MB) download from tilawa.dev on first use. Read `api.md` →
+  "@tilawa/core/react-native" and `NativeModelStorage` in the package's type declarations.
+- **First-run setup screen:** download the model with progress (`onProgress`) on Wi-Fi, before the first prayer, so
+  the mosque needs no network. Show it from the home screen if the model isn't ready ("Get Saff ready · 34 MB").
+- `recognizeFile(wavUri, onProgress)`: read the WAV (`File.bytes()`), parse the 44-byte header (write a tiny parser,
+  check format=1, channels=1, bits=16), convert Int16 → Float32, push 1 s chunks into
+  `tilawa.startFreeRecitation()`, `await session.end()`, collect `position` events with `state === "locked"`
+  (`observed[0].word` + `timeMs`), exactly like `server/src/recognize.ts`. Report progress as fraction pushed.
+  Yield to the UI between batches (`await new Promise(r => setTimeout(r, 0))`) so animations keep running.
+- Port `server/src/summarize.ts` to `app/src/summarize.ts` (our own code from this event; copy it) and return the
+  same `Recognition` shape the UI already uses (`app/src/api.ts` types). Keep `server/test/summarize.test.ts` passing
+  against the copy, or move the test.
+- In `prayers.tsx`, `analyze()` calls `recognizeFile` instead of `recognize`; show progress on the prayer screen
+  (`Analyzing` component in `src/app/prayer/[id].tsx`: replace the cycling text with a real progress bar + text).
+
+**Measure on the simulator first** (Release build), then on Rahat's iPhone 16 Pro Max: seconds to process
+`icf-3` (574 s of audio, converted to 16 kHz WAV with ffmpeg), and check the result matches `labels.txt`.
+If processing a 10-minute prayer takes over ~2 minutes on the phone, switch to **live streaming during the prayer**:
+`expo-audio`'s `useAudioStream` (check the API in `build/AudioStream.d.ts`) feeding `session.pushAudio` as it records,
+which also allows a live "now reciting 87:6" on the listening screen. Whether JS keeps running with the screen locked
+under background audio must be tested on device; keep writing the WAV in parallel as the fallback.
+
+**Fallback if onnxruntime-react-native won't build or crashes:** tilawa's Swift package (`packages/tilawa-swift`,
+SwiftPM product `Tilawa`, experimental) wrapped in a local Expo module (`npx create-expo-module --local`), exposing
+`recognize(wavPath) → events JSON`. More native work; only if step 2 is blocked after ~2 hours.
+
+### 3. Quran text and translation without a server — needs Rahat's decision
+
+The Quran track **requires the Quran Foundation Content API**, and its docs say a mobile or browser app must not embed
+the `client_secret`. Options:
+- **(a) Tiny proxy just for text:** one serverless function (Cloudflare Worker / Vercel / Replit) holding the QF secret,
+  ~40 lines, port `server/src/quran.ts`. Recognition stays on device. Cleanest for judging.
+- **(b) Fetch at analysis time from quran.com's public API** (no secret). Works offline-ish with caching, but does not
+  satisfy the QF requirement.
+- **(c) Pre-fetch all text + Sahih International once from QF at build time and bundle it.** No runtime secret, works
+  fully offline at the mosque, but bundling QF content may conflict with QF's terms; check before choosing.
+
+Until decided: keep `passage()` behind `app/src/api.ts` (rename to `quran.ts`) so the source swaps in one place, cache
+every passage to disk (`Paths.document/quran/<surah>.json`) so results open offline after the first view.
+
+### 4. Remove the server dependency from the app
+
+Delete the recognize call and `API_URL` default from the app. Keep `server/` in the repo until step 3 is decided
+(it may become the text proxy), but nothing in the app should need it for recognition.
+
+### 5. Web app, fully client-side
+
+(Check first whether the previous session's agent finished this.) `web/` uses `@tilawa/core/web` for recognition in the
+browser (upload, record, or sample), the same summarizer, and the same passage source as step 3. Vite `base: "./"`,
+deploy to GitHub Pages from the repo (no extra account needed). Judges need "a public link judges can open".
+
+### 6. Phone, TestFlight, submission
+
+- **On Rahat's iPhone:** needs Rahat signed into Xcode with his personal Apple ID (Xcode → Settings → Accounts; not done
+  yet). Then set `ios.appleTeamId` in `app/app.json` (the widget plugin needs it) and
+  `npx expo run:ios --device --configuration Release`. iPhone 16 Pro Max is paired with this Mac.
+- **TestFlight:** needs Rahat's personal Apple Developer enrollment (not Yabai Labs / bentoanime: this Mac's EAS CLI
+  is logged into bentoanime; switch first). `app/eas.json` mirrors Bento's profiles; fill `submit.production.ios`.
+  First external build needs Beta App Review (24–48 h), so submit by Friday evening.
+- **Submission** needs: live public link (web on GitHub Pages), demo video ≤ 4 min, short note, code link, credits
+  (Tilawa by Yazin, CC BY 4.0 models / MIT SDK; Quran Foundation; Tanzil), disclosure of pre-event research and the
+  eval harness used for the accuracy test, and AI tools used (Claude Code). README already has credits and disclosure.
+
+## Verification checklist
+
+- [ ] `npx tsc --noEmit` in `app/`, Release simulator build succeeds with onnxruntime.
+- [ ] Simulator: first-run model download completes; `icf-3` processes and shows Ta-Ha 20:1-24 and Al-A'la 87:1-19 in
+      two rak'ahs; time recorded.
+- [ ] Airplane mode after setup: a new recording is still analyzed (text may need the cache, per step 3).
+- [ ] iPhone: record 10+ minutes with the screen locked, analyze, check timing and battery.
+- [ ] Widget and Control Center control open `saff://pray` and start listening.
+- [ ] Web: upload `icf-3` in Chrome and mobile Safari, results match.
+
+## Open decisions for Rahat
+
+1. Quran text source without a server (step 3: a, b or c).
+2. Sign into Xcode (personal Apple ID) and enroll in the Apple Developer Program.
+3. Whether an Islamic Center of Frisco recording can be the public web sample (mosque's OK).

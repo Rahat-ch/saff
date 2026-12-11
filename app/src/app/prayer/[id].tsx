@@ -1,0 +1,248 @@
+import { useEffect, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import * as Haptics from "expo-haptics";
+import * as Sharing from "expo-sharing";
+import { SymbolView } from "expo-symbols";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from "react-native-reanimated";
+import { passage, type Passage, type Segment } from "../../api";
+import { usePrayers } from "../../prayers";
+import { audioFile } from "../../store";
+import { SURAH_NAMES, clock, prayerName, rangeLabel } from "../../surahs";
+import { colors, fonts } from "../../theme";
+import { EASE_OUT, PressScale, Skeleton } from "../../ui";
+
+const ANALYZING_STEPS = ["Listening back to the recitation…", "Matching it to the Quran…", "Finding each ayah…"];
+
+export default function PrayerDetail() {
+  const insets = useSafeAreaInsets();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { prayers, analyze, update } = usePrayers();
+  const prayer = prayers.find((p) => p.id === id);
+  const [reflection, setReflection] = useState(prayer?.reflection ?? "");
+
+  if (!prayer) return null;
+  const started = new Date(prayer.startedAt);
+  const rakahs = prayer.result?.rakahs ?? [];
+  const recited = rakahs.flatMap((r) => r.segments.filter((s) => !s.isFatiha));
+
+  async function saveReflection() {
+    if (!prayer || reflection === (prayer.reflection ?? "")) return;
+    await update({ ...prayer, reflection });
+  }
+
+  let cardIndex = 0;
+
+  return (
+    <ScrollView
+      contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 60, paddingHorizontal: 20 }}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
+    >
+      <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} hitSlop={14} style={styles.back}>
+        <SymbolView name="chevron.left" tintColor={colors.accentLight} size={16} />
+        <Text style={styles.backText}>Prayers</Text>
+      </Pressable>
+
+      <Animated.Text entering={FadeInDown.duration(500).easing(EASE_OUT)} style={styles.title}>
+        {prayerName(started)}
+      </Animated.Text>
+      <Animated.Text entering={FadeInDown.delay(60).duration(500).easing(EASE_OUT)} style={styles.meta}>
+        {started.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })} ·{" "}
+        {started.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} · {clock(prayer.durationSec)}
+      </Animated.Text>
+
+      {prayer.status === "analyzing" && <Analyzing />}
+
+      {prayer.status === "error" && (
+        <Animated.View entering={FadeIn} style={styles.notice}>
+          <SymbolView name="exclamationmark.circle" tintColor={colors.gold} size={22} />
+          <Text style={styles.noticeText}>Couldn't analyze this prayer. {prayer.error}</Text>
+          <PressScale style={styles.smallButton} onPress={() => analyze(prayer)}>
+            <Text style={styles.smallButtonText}>Try again</Text>
+          </PressScale>
+        </Animated.View>
+      )}
+      {prayer.status === "recorded" && (
+        <PressScale style={[styles.smallButton, { marginTop: 20 }]} onPress={() => analyze(prayer)}>
+          <Text style={styles.smallButtonText}>Find the ayahs</Text>
+        </PressScale>
+      )}
+
+      {prayer.status === "done" && recited.length === 0 && (
+        <Animated.Text entering={FadeIn} style={styles.empty}>
+          No recitation was recognized beyond Al-Fatiha. Dhuhr and Asr, and the last rak'ahs of Maghrib and Isha, are
+          recited silently.
+        </Animated.Text>
+      )}
+
+      {prayer.status === "done" && recited.length > 0 && (
+        <Animated.View entering={FadeInDown.delay(120).duration(500).easing(EASE_OUT)} style={styles.chips}>
+          {recited.map((s, i) => (
+            <View key={i} style={styles.chip}>
+              <Text style={styles.chipText}>
+                {SURAH_NAMES[s.surah]} {s.fromAyah}
+                {s.toAyah !== s.fromAyah ? `–${s.toAyah}` : ""}
+              </Text>
+            </View>
+          ))}
+        </Animated.View>
+      )}
+
+      {rakahs.map((r) => (
+        <View key={r.index} style={styles.rakah}>
+          <Animated.Text entering={FadeIn.delay(150 + cardIndex * 90)} style={styles.rakahLabel}>
+            Rak'ah {r.index}
+          </Animated.Text>
+          {r.segments.map((s, i) => {
+            const delay = 180 + cardIndex++ * 90;
+            return s.isFatiha ? (
+              <Animated.View key={i} entering={FadeInDown.delay(delay).duration(450).easing(EASE_OUT)} style={styles.fatiha}>
+                <SymbolView name="book.pages" tintColor={colors.muted} size={14} />
+                <Text style={styles.fatihaText}>Al-Fatiha · {clock(s.startSec)}</Text>
+              </Animated.View>
+            ) : (
+              <Animated.View key={i} entering={FadeInDown.delay(delay).duration(500).easing(EASE_OUT)}>
+                <SegmentCard segment={s} />
+              </Animated.View>
+            );
+          })}
+        </View>
+      ))}
+
+      {prayer.status === "done" && (
+        <Animated.View entering={FadeInDown.delay(300 + cardIndex * 90).duration(500)} style={styles.reflectBox}>
+          <Text style={styles.rakahLabel}>Reflection</Text>
+          <TextInput
+            style={styles.input}
+            multiline
+            placeholder="What stayed with you from this prayer?"
+            placeholderTextColor={colors.muted}
+            value={reflection}
+            onChangeText={setReflection}
+            onBlur={saveReflection}
+          />
+        </Animated.View>
+      )}
+
+      <Pressable onPress={() => Sharing.shareAsync(audioFile(prayer.id).uri)} style={styles.share} hitSlop={10}>
+        <SymbolView name="square.and.arrow.up" tintColor={colors.muted} size={15} />
+        <Text style={styles.shareText}>Share the recording</Text>
+      </Pressable>
+    </ScrollView>
+  );
+}
+
+function Analyzing() {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setStep((s) => (s + 1) % ANALYZING_STEPS.length), 2200);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <Animated.View entering={FadeIn} exiting={FadeOut} style={styles.analyzing}>
+      <SymbolView name="waveform" tintColor={colors.accentLight} size={34} animationSpec={{ effect: { type: "pulse" }, repeating: true }} />
+      <Animated.Text key={step} entering={FadeInDown.duration(400).easing(EASE_OUT)} exiting={FadeOut.duration(200)} style={styles.noticeText}>
+        {ANALYZING_STEPS[step]}
+      </Animated.Text>
+      <View style={{ width: "100%", gap: 12, marginTop: 16 }}>
+        <Skeleton width="45%" height={18} />
+        <Skeleton width="90%" />
+        <Skeleton width="75%" />
+      </View>
+    </Animated.View>
+  );
+}
+
+function SegmentCard({ segment: s }: { segment: Segment }) {
+  const [data, setData] = useState<Passage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(true);
+
+  useEffect(() => {
+    passage(s.surah, s.fromAyah, s.toAyah).then(setData, (e) => setError(String(e.message ?? e)));
+  }, [s.surah, s.fromAyah, s.toAyah]);
+
+  return (
+    <Animated.View layout={LinearTransition.duration(280).easing(EASE_OUT)} style={styles.card}>
+      <PressScale
+        scale={0.985}
+        onPress={() => {
+          Haptics.selectionAsync();
+          setOpen(!open);
+        }}
+        style={styles.cardHead}
+      >
+        <View style={{ flex: 1 }}>
+          <Text style={styles.surah}>{data?.surah.nameSimple ?? SURAH_NAMES[s.surah]}</Text>
+          <Text style={styles.cardMeta}>
+            {data ? `${data.surah.translatedName} · ` : ""}
+            {rangeLabel(s.surah, s.fromAyah, s.toAyah)} · {clock(s.startSec)}
+          </Text>
+        </View>
+        {data && (
+          <Animated.Text entering={FadeIn.duration(400)} style={styles.surahArabic}>
+            {data.surah.nameArabic}
+          </Animated.Text>
+        )}
+        <SymbolView name={open ? "chevron.up" : "chevron.down"} tintColor={colors.muted} size={13} style={{ marginLeft: 10 }} />
+      </PressScale>
+
+      {open && !data && !error && (
+        <View style={{ gap: 12, marginTop: 18 }}>
+          <Skeleton width="85%" height={20} style={{ alignSelf: "flex-end" }} />
+          <Skeleton width="95%" />
+          <Skeleton width="60%" />
+        </View>
+      )}
+      {error && <Text style={[styles.cardMeta, { marginTop: 10 }]}>{error}</Text>}
+      {open &&
+        data?.verses.map((v, i) => (
+          <Animated.View key={v.key} entering={FadeIn.delay(i * 40).duration(400)} style={styles.verse}>
+            <Text style={styles.arabic}>
+              {v.textUthmani} <Text style={styles.ayahNum}>﴿{v.ayah}﴾</Text>
+            </Text>
+            <Text style={styles.translation}>
+              <Text style={styles.ayahNumEn}>{v.ayah}. </Text>
+              {v.translation}
+            </Text>
+          </Animated.View>
+        ))}
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  back: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 8, alignSelf: "flex-start" },
+  backText: { color: colors.accentLight, fontSize: 17 },
+  title: { color: colors.cream, fontSize: 38, fontFamily: fonts.display, marginTop: 10 },
+  meta: { color: colors.muted, fontSize: 14, marginTop: 2 },
+  analyzing: { alignItems: "center", gap: 12, marginTop: 40, backgroundColor: colors.card, borderRadius: 20, padding: 24 },
+  notice: { alignItems: "flex-start", gap: 10, marginTop: 24, backgroundColor: colors.card, borderRadius: 16, padding: 18 },
+  noticeText: { color: colors.cream, fontSize: 16 },
+  empty: { color: colors.muted, fontSize: 15, marginTop: 24, lineHeight: 22 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 18 },
+  chip: { backgroundColor: "rgba(108,195,160,0.12)", borderRadius: 999, paddingVertical: 6, paddingHorizontal: 12 },
+  chipText: { color: colors.accentLight, fontSize: 13, fontWeight: "600" },
+  smallButton: { backgroundColor: colors.accent, paddingVertical: 11, paddingHorizontal: 20, borderRadius: 999, alignSelf: "flex-start" },
+  smallButtonText: { color: "white", fontWeight: "600", fontSize: 15 },
+  rakah: { marginTop: 30 },
+  rakahLabel: { color: colors.muted, fontSize: 12, letterSpacing: 1.4, textTransform: "uppercase", marginBottom: 10, fontWeight: "600" },
+  fatiha: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10, paddingLeft: 2 },
+  fatihaText: { color: colors.muted, fontSize: 15 },
+  card: { backgroundColor: colors.card, borderRadius: 18, padding: 18, marginBottom: 12, overflow: "hidden" },
+  cardHead: { flexDirection: "row", alignItems: "center" },
+  surah: { color: colors.cream, fontSize: 22, fontFamily: fonts.display },
+  surahArabic: { color: colors.cream, fontSize: 26, fontFamily: fonts.arabicBold },
+  cardMeta: { color: colors.muted, fontSize: 13, marginTop: 2 },
+  verse: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line, paddingTop: 16, paddingBottom: 6, marginTop: 14 },
+  arabic: { color: colors.cream, fontSize: 26, lineHeight: 52, textAlign: "right", writingDirection: "rtl", fontFamily: fonts.arabic },
+  ayahNum: { color: colors.accentLight, fontSize: 20 },
+  translation: { color: colors.creamSoft, fontSize: 15.5, lineHeight: 23, marginTop: 6 },
+  ayahNumEn: { color: colors.muted },
+  reflectBox: { marginTop: 30 },
+  input: { backgroundColor: colors.card, color: colors.cream, borderRadius: 16, padding: 16, minHeight: 120, fontSize: 16, lineHeight: 22, textAlignVertical: "top" },
+  share: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 32, alignSelf: "center" },
+  shareText: { color: colors.muted, fontSize: 14 },
+});

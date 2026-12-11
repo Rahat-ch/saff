@@ -12,7 +12,7 @@ Built during the [BuildGood](https://build.launchgood.com/) hackathon, December 
 
 | Folder | What it is |
 |---|---|
-| `app/` | iPhone app (Expo / React Native). Records the whole prayer with the screen locked, then recognizes it **on the phone** with Tilawa's model (no server, works offline after a one-time 34 MB download). Home Screen widget, Lock Screen widgets and an iOS 18 Control Center / Action Button control start a prayer with one tap (`app/targets/widget`). |
+| `app/` | iPhone app (Expo / React Native). Records the whole prayer with the screen locked, then recognizes it **on the phone** with Tilawa's model (no server, works offline after a one-time 34 MB download). Home Screen widget, Lock Screen widgets and an iOS 18 Control Center / Action Button control start a prayer with one tap (`app/targets/widget`). Public beta: [TestFlight](https://testflight.apple.com/join/ZXwh3t9t). |
 | `web/` | Browser version, fully client-side: record or upload a prayer and see what was recited. Live at [rahat-ch.github.io/saff/app](https://rahat-ch.github.io/saff/app/), with the landing page at [rahat-ch.github.io/saff](https://rahat-ch.github.io/saff/). |
 | `worker/` | A tiny Cloudflare Worker that serves Quran text and translation from the Quran Foundation Content API, so the API secret never ships in an app. The only network piece. |
 | `server/` | The first version's Node server (recognition + Quran text). Retired: kept for reference. |

@@ -1,7 +1,7 @@
 # Plan: analyze the prayer while it is being recorded
 
-Status: **built** (11 Dec 2026): section 6 phase A, sections 1-3, section 6 phase B. Device test in a real
-prayer still to do (see "Results" at the end). For a new Claude session: read this file,
+Status: **built** (11 Dec 2026): section 6 phase A, sections 1-3, section 6 phase B. First real-prayer test
+passed (Jumu'ah, 11 Dec; see "Results" at the end). For a new Claude session: read this file,
 `README.md`, and `app/src/recognizer.ts`, `app/src/prayers.tsx`, `app/src/wav.ts`, `app/src/store.ts` before
 changing anything.
 
@@ -265,6 +265,8 @@ data size already matched the file length at the first read. A 30-minute recordi
 barely heard the speakers, so no locks) stopped by the cap: 1795 of 1800 s analyzed while recording (354 polls, at
 most 16.9 s behind, likely the first poll while the model loaded), **results 1.2 s after the stop**.
 
-**Still to do on device:** auto-stop in a real recited prayer with the screen locked (first try: Jumu'ah, 11 Dec);
-results time after Prayer finished; battery over 15-20 minutes with and without auto-stop; kill mid-recording and
+**Device, Jumu'ah 11 Dec (iPhone 16 Pro Max, dev build):** the mic stopped by itself after the recited rak'ahs and
+the surahs were right. The stop time and results delay were not noted.
+
+**Still to do on device:** auto-stop with the screen locked for a whole prayer, noting the stop time; battery over 15-20 minutes with and without auto-stop; kill mid-recording and
 relaunch; start a prayer while an old one is analyzing.

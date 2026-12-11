@@ -88,7 +88,7 @@ See `docs/PLAN-live-analysis.md` ("Results"). The prayer is analyzed while it is
 `startLiveAnalysis` in `recognizer.ts`), with identical results to analyzing the finished file; any failure falls
 back to batch. Simulator: results 1.2 s after the stop of a 30-minute recording. Saff stops the mic about 90 s after
 the last new word once two recited rak'ahs were heard (`app/src/endOfRecitation.ts`); on the ICF recordings that
-skips 12-37% of the audio. Device build with both installed 2026-12-11; real-prayer test pending.
+skips 12-37% of the audio. Device build with both installed 2026-12-11; at Jumu'ah that day it stopped by itself and the surahs were right.
 
 ## Steps
 

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Saff · Hear, understand, and reflect on what the imam recites</title>
+    <link rel="icon" href="../icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+    <meta name="description" content="Record a congregational prayer and Saff shows which ayahs the imam recited, with the Arabic and English translation." />
+    <link rel="stylesheet" href="../src/style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1><a href="../" style="color:inherit;text-decoration:none">Saff</a></h1>
+        <p class="tagline">Hear, understand, and reflect on what the imam recites.</p>
+      </header>
+
+      <section id="start" class="panel">
+        <p class="lead">
+          You prayed behind the imam and didn't catch what he recited. Saff listens to the prayer and shows you each
+          surah and ayah, with the Arabic and the meaning.
+        </p>
+        <div class="actions">
+          <button id="record" class="primary">Start prayer</button>
+          <label class="secondary">
+            Upload a recording
+            <input id="file" type="file" accept="audio/*,video/*" hidden />
+          </label>
+          <button id="sample" class="secondary" hidden>Try a sample prayer</button>
+        </div>
+        <p class="hint">
+          Everything runs on this device: the recording never leaves it. The first time, Saff downloads the recognition
+          model (about 25–68 MB, once). On iPhone, the Saff app keeps listening with the screen locked. In a browser,
+          keep this tab open.
+        </p>
+      </section>
+
+      <section id="recording" class="panel" hidden>
+        <p class="status">Listening to the prayer</p>
+        <p id="timer" class="timer">0:00</p>
+        <p id="live" class="live"></p>
+        <button id="stop" class="stop">Prayer finished</button>
+      </section>
+
+      <section id="working" class="panel" hidden>
+        <div class="spinner"></div>
+        <p id="working-text">Finding the ayahs…</p>
+        <progress id="progress" class="bar" max="1" value="0" hidden></progress>
+        <p id="working-detail" class="working-detail"></p>
+      </section>
+
+      <section id="results" hidden></section>
+
+      <footer>
+        Quran text and translation from the <a href="https://quran.foundation">Quran Foundation</a> API. Recitation
+        recognition by <a href="https://tilawa.dev">Tilawa (tilawa.dev)</a> by
+        <a href="https://github.com/yazinsai/tilawa">Yazin</a>, CC BY 4.0. Quran reference text from
+        <a href="https://tanzil.net">Tanzil</a>. Built for BuildGood 2026.
+      </footer>
+    </main>
+    <script type="module" src="../src/main.ts"></script>
+  </body>
+</html>

@@ -136,7 +136,7 @@ $<HTMLInputElement>("file").onchange = (e) => {
   if (f) analyze(f);
 };
 
-const SAMPLE = "sample.m4a"; // relative to the page; gitignored, so it may not be deployed.
+const SAMPLE = "../sample.m4a"; // relative to the page (the app is at /app/); gitignored, so it may not be deployed.
 fetch(SAMPLE, { method: "HEAD" }).then(
   (r) => ($("sample").hidden = !r.ok || (r.headers.get("content-type") ?? "").includes("text/html")),
   () => {},

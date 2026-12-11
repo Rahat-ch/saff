@@ -1,64 +1,136 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Saff · Hear, understand, and reflect on what the imam recites</title>
-    <link rel="icon" href="./icon.svg" type="image/svg+xml">
-    <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-    <meta name="description" content="Record a congregational prayer and Saff shows which ayahs the imam recited, with the Arabic and English translation." />
-    <link rel="stylesheet" href="./src/style.css" />
-  </head>
-  <body>
-    <main>
-      <header>
-        <h1>Saff</h1>
-        <p class="tagline">Hear, understand, and reflect on what the imam recites.</p>
-      </header>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saff · Hear, understand and reflect on what the imam recites</title>
+<meta name="description" content="Saff listens to the congregational prayer on your iPhone and shows every surah and ayah the imam recited, with the Arabic and its meaning. On-device and offline.">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<meta property="og:title" content="Saff · Hear, understand and reflect on what the imam recites">
+<meta property="og:description" content="Tap Start as you join the row. After the salam, see every surah and ayah, with the Arabic and its meaning. On your iPhone, offline.">
+<meta property="og:image" content="https://rahat-ch.github.io/saff/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=DM+Serif+Display&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#0f1a17; --deep:#0a120f; --card:#16231f; --line:#2a3632; --cream:#f3ead3; --soft:#d8d1bd; --muted:#a39d8d; --accent:#2f7d62; --mint:#6cc3a0; --gold:#c9a45c; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--deep); color: var(--cream); font: 17px/1.6 Inter, system-ui, -apple-system, sans-serif; }
+  a { color: var(--mint); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  h1, h2, h3 { font-family: "DM Serif Display", Georgia, serif; font-weight: 400; margin: 0; }
 
-      <section id="start" class="panel">
-        <p class="lead">
-          You prayed behind the imam and didn't catch what he recited. Saff listens to the prayer and shows you each
-          surah and ayah, with the Arabic and the meaning.
-        </p>
-        <div class="actions">
-          <button id="record" class="primary">Start prayer</button>
-          <label class="secondary">
-            Upload a recording
-            <input id="file" type="file" accept="audio/*,video/*" hidden />
-          </label>
-          <button id="sample" class="secondary" hidden>Try a sample prayer</button>
-        </div>
-        <p class="hint">
-          Everything runs on this device: the recording never leaves it. The first time, Saff downloads the recognition
-          model (about 25–68 MB, once). On iPhone, the Saff app keeps listening with the screen locked. In a browser,
-          keep this tab open.
-        </p>
-      </section>
+  .hero { background: radial-gradient(900px 520px at 50% 0%, #173a2e 0%, var(--bg) 60%, var(--deep) 100%); padding: 72px 0 40px; text-align: center; }
+  .icon { width: 112px; height: 112px; border-radius: 25px; box-shadow: 0 16px 44px rgba(0,0,0,.5), 0 0 0 1px rgba(201,164,92,.25); }
+  .hero h1 { font-size: clamp(56px, 10vw, 92px); line-height: 1; margin-top: 22px; }
+  .hero h1 .ar { font-family: Amiri, serif; font-weight: 700; color: var(--gold); font-size: .62em; margin-left: .25em; }
+  .tagline { font-family: "DM Serif Display", Georgia, serif; font-size: clamp(24px, 3.4vw, 34px); line-height: 1.25; margin: 18px auto 0; max-width: 720px; }
+  .lead { color: var(--soft); max-width: 640px; margin: 16px auto 0; font-size: 18px; }
+  .ctas { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 30px; }
+  .btn { display: inline-flex; align-items: center; min-height: 48px; padding: 0 22px; border-radius: 999px; font-weight: 600; font-size: 16px; text-decoration: none; border: 1px solid var(--line); color: var(--cream); background: var(--card); }
+  .btn.primary { background: var(--accent); border-color: #4fa585; color: #fff; }
+  .btn.soon { color: var(--muted); cursor: default; }
+  .btn:not(.soon):hover { filter: brightness(1.12); }
 
-      <section id="recording" class="panel" hidden>
-        <p class="status">Listening to the prayer</p>
-        <p id="timer" class="timer">0:00</p>
-        <p id="live" class="live"></p>
-        <button id="stop" class="stop">Prayer finished</button>
-      </section>
+  .flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px; padding: 48px 0 24px; }
+  .step img { width: 100%; max-width: 300px; display: block; margin: 0 auto; border-radius: 40px; border: 8px solid #1a1f1d; box-shadow: 0 28px 60px rgba(0,0,0,.5), 0 0 0 1.5px #2e3a36; }
+  .cap { display: flex; gap: 14px; margin: 26px auto 0; max-width: 330px; }
+  .n { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+  .cap h3 { font-size: 24px; line-height: 1.15; }
+  .cap p { margin: 6px 0 0; color: var(--muted); font-size: 15.5px; }
 
-      <section id="working" class="panel" hidden>
-        <div class="spinner"></div>
-        <p id="working-text">Finding the ayahs…</p>
-        <progress id="progress" class="bar" max="1" value="0" hidden></progress>
-        <p id="working-detail" class="working-detail"></p>
-      </section>
+  section.band { padding: 64px 0; border-top: 1px solid var(--line); }
+  section.band > .wrap > h2 { font-size: clamp(32px, 4vw, 42px); text-align: center; }
+  section.band > .wrap > .sub { color: var(--soft); text-align: center; max-width: 640px; margin: 12px auto 0; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; margin-top: 36px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 22px; }
+  .card h3 { font-size: 22px; }
+  .card p { margin: 8px 0 0; color: var(--soft); font-size: 15.5px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px; margin-top: 36px; text-align: center; }
+  .stat b { display: block; font-family: "DM Serif Display", Georgia, serif; font-weight: 400; font-size: 56px; color: var(--mint); line-height: 1.1; }
+  .stat span { color: var(--soft); font-size: 15.5px; }
+  .note { color: var(--muted); text-align: center; font-size: 14.5px; margin-top: 22px; }
 
-      <section id="results" hidden></section>
+  footer { border-top: 1px solid var(--line); padding: 40px 0 56px; color: var(--muted); font-size: 15px; text-align: center; }
+  footer p { margin: 6px 0; }
 
-      <footer>
-        Quran text and translation from the <a href="https://quran.foundation">Quran Foundation</a> API. Recitation
-        recognition by <a href="https://tilawa.dev">Tilawa (tilawa.dev)</a> by
-        <a href="https://github.com/yazinsai/tilawa">Yazin</a>, CC BY 4.0. Quran reference text from
-        <a href="https://tanzil.net">Tanzil</a>. Built for BuildGood 2026.
-      </footer>
-    </main>
-    <script type="module" src="./src/main.ts"></script>
-  </body>
+  @media (max-width: 820px) {
+    .flow { grid-template-columns: 1fr; gap: 56px; }
+    .step img { max-width: 280px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <img class="icon" src="./icon.svg" alt="Saff app icon: a row of worshippers inside a mihrab arch, standing to the height of a sound wave">
+    <h1>Saff<span class="ar" lang="ar">صف</span></h1>
+    <p class="tagline">Hear, understand and reflect on what the imam recites.</p>
+    <p class="lead">You prayed behind the imam and didn't catch what he recited. Saff listens to the prayer on your iPhone,
+      and after the salam shows every surah and ayah of each rak'ah, with the Arabic and its meaning.</p>
+    <div class="ctas">
+      <a class="btn primary" href="./app/">Try it in your browser</a>
+      <span class="btn soon" title="Coming soon">iPhone beta · TestFlight soon</span>
+      <a class="btn" href="https://github.com/Rahat-ch/saff">Source on GitHub</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <div class="flow">
+      <div class="step">
+        <img src="./screens/home.png" alt="Saff home screen with the Start prayer button and a list of past prayers" loading="lazy">
+        <div class="cap"><div class="n">1</div><div><h3>Tap Start as you join the row</h3><p>Or from a Lock Screen widget, Control Center or the Action Button.</p></div></div>
+      </div>
+      <div class="step">
+        <img src="./screens/listening.png" alt="Saff listening screen with breathing rings and a running timer" loading="lazy">
+        <div class="cap"><div class="n">2</div><div><h3>Lock your phone and pray</h3><p>Saff listens to the whole prayer with the screen locked, in your pocket.</p></div></div>
+      </div>
+      <div class="step">
+        <img src="./screens/prayer.png" alt="Saff results for Isha: Ta-Ha 1 to 24 and Al-A'la 1 to 19, with Arabic text and English translation" loading="lazy">
+        <div class="cap"><div class="n">3</div><div><h3>After the salam, see every ayah</h3><p>Each rak'ah's surahs, with the Arabic, its meaning and room to reflect.</p></div></div>
+      </div>
+    </div>
+  </div>
+
+  <section class="band">
+    <div class="wrap">
+      <h2>Your prayer stays on your phone</h2>
+      <p class="sub">Saff was built so nothing about your prayer leaves your iPhone.</p>
+      <div class="cards">
+        <div class="card"><h3>Recognized on device</h3><p>A speech model runs on the iPhone itself. A 10-minute prayer takes under a minute. No server hears your audio.</p></div>
+        <div class="card"><h3>Works offline</h3><p>After a one-time 34 MB download, Saff works at the mosque with no signal. The text fills in when you're back online.</p></div>
+        <div class="card"><h3>Audio deleted</h3><p>Once the ayahs are found, the recording is deleted. Only the surahs and ayahs, and your reflections, are kept.</p></div>
+        <div class="card"><h3>No account, no tracking</h3><p>No sign-up, ads or analytics. <a href="./privacy.html">Privacy policy</a>.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap">
+      <h2>Tested in real mosques</h2>
+      <p class="sub">On 20 congregational prayer recordings, 8 of them made on a phone among the worshippers:</p>
+      <div class="stats">
+        <div class="stat"><b>89–94%</b><span>of the ayahs recited were found, on phone recordings</span></div>
+        <div class="stat"><b>~98%</b><span>of the ayahs found were right</span></div>
+        <div class="stat"><b>52 s</b><span>to analyze a 9½-minute prayer on an iPhone 16 Pro Max</span></div>
+      </div>
+      <p class="note">Al-Fatiha and the recited surahs are shown per rak'ah. Silent prayers (Dhuhr, Asr) and silent rak'ahs have nothing to show.
+        <a href="https://github.com/Rahat-ch/saff/blob/main/docs/model-gate-2026-12-10.md">How we tested</a>.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><strong style="color:var(--cream)">Built on <a href="https://tilawa.dev">Tilawa</a></strong> by <a href="https://x.com/yazins">Yazin</a>: the speech model and tracker that hear the recitation (models CC BY 4.0, SDK MIT).</p>
+    <p>Quran text and translation from the <a href="https://quran.foundation">Quran Foundation</a> API · Reference text from <a href="https://tanzil.net">Tanzil</a></p>
+    <p>Made for <a href="https://build.launchgood.com/">BuildGood</a> 2026 · <a href="./privacy.html">Privacy</a> · <a href="https://github.com/Rahat-ch/saff">GitHub</a></p>
+  </div>
+</footer>
+
+</body>
 </html>

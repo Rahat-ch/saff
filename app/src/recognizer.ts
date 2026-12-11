@@ -215,3 +215,158 @@ export function recognizeFile(
   queue = job.catch(() => {}).finally(() => pending--);
   return job;
 }
+
+/** Analysis of a prayer while it is being recorded, so results are ready moments after the recorder stops. */
+export interface LiveAnalysis {
+  /** Feeds the whole seconds written since the last poll. Never throws; a failure sets `failed`. Skips if one is running. */
+  poll(): Promise<void>;
+  /** Ends a running poll between chunks and waits for it, so the file can be moved. */
+  settle(): Promise<void>;
+  /** After the recorder stopped and the file moved to `uri`: feeds the rest and summarizes. Throws on any failure. */
+  finish(uri: string, onProgress?: (fraction: number) => void): Promise<Recognition>;
+  cancel(): void;
+  readonly failed: boolean;
+  /** The detector found the recited rak'ahs over (analysis stopped feeding). */
+  readonly recitationOver: boolean;
+  /** Seconds of audio analyzed so far. */
+  readonly secondsFed: number;
+  /** Seconds of recorded audio not analyzed yet. */
+  behindSec(): number;
+}
+
+/**
+ * Starts analyzing the recording at `uri` while it is written. Returns null when live analysis can't run now (the
+ * model isn't downloaded, or a batch analysis is queued or running): the prayer is then analyzed in batch, as before.
+ * Holds the recognizer until finished or cancelled, so batch jobs queued meanwhile wait for this prayer.
+ */
+export function startLiveAnalysis(uri: string, stop: StopContext | null): LiveAnalysis | null {
+  if (pending > 0 || !isReady()) return null;
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  queue = queue.then(() => held);
+
+  const tilawaP = getTilawa();
+  tilawaP.catch(() => {}); // surfaced through poll/finish
+  let analysis: Analysis | null = null;
+  let failed = false;
+  let done = false;
+  let interrupt = false;
+  let inFlight: Promise<void> | null = null;
+  let polls = 0;
+  let maxBehind = 0;
+  let logged = false;
+  const src = fileSource(uri);
+
+  const fail = (e: unknown) => {
+    if (failed) return;
+    failed = true;
+    console.warn(`[saff] live analysis failed, will analyze after the prayer: ${(e as Error)?.message ?? e}`);
+    analysis?.dispose();
+    release();
+  };
+
+  const throttledYield = () => {
+    let last = Date.now();
+    return async () => {
+      if (Date.now() - last <= 120) return;
+      await yieldToUi(); // keep the listening screen's animations running
+      last = Date.now();
+    };
+  };
+
+  async function make(): Promise<Analysis> {
+    const tilawa = await tilawaP;
+    analysis ??= new Analysis(() => tilawa.startFreeRecitation(), stop);
+    return analysis;
+  }
+
+  async function poll() {
+    if (failed || done || inFlight) return;
+    inFlight = (async () => {
+      try {
+        const a = await make();
+        if (done || failed) return;
+        const size = src.size();
+        maxBehind = Math.max(maxBehind, a.behindSec(size));
+        await a.poll(src, { onChunk: throttledYield(), interrupted: () => interrupt || done });
+        polls++;
+        if (!logged && a.format) {
+          logged = true;
+          const f = a.format;
+          console.info(`[saff] live: header read at ${size} bytes: ${f.sampleRate} Hz, ${f.channels} ch, audio at ${f.dataStart}, header says ${f.dataBytes} of ${size - f.dataStart} bytes`);
+        }
+      } catch (e) {
+        fail(e);
+      }
+    })().finally(() => (inFlight = null));
+    await inFlight;
+  }
+
+  async function settle() {
+    interrupt = true;
+    try {
+      await inFlight;
+    } finally {
+      interrupt = false;
+    }
+  }
+
+  async function finish(finalUri: string, onProgress?: (fraction: number) => void): Promise<Recognition> {
+    await settle();
+    if (failed) throw new Error("Live analysis failed");
+    done = true;
+    const t0 = Date.now();
+    try {
+      const tilawa = await tilawaP;
+      const a = await make();
+      const before = a.secondsFed;
+      const tick = throttledYield();
+      const r = await a.finish(fileSource(finalUri), {
+        async onChunk(fraction) {
+          onProgress?.(fraction);
+          await tick();
+        },
+      });
+      onProgress?.(1);
+      console.info(
+        `[saff] live: ${r.durationSec} s of audio, ${before} s analyzed while recording (${polls} polls, at most ` +
+          `${maxBehind.toFixed(1)} s behind), ${a.secondsFed - before} s after; results ${((Date.now() - t0) / 1000).toFixed(1)} s after the stop, ` +
+          `${r.locks.length} locks` + (r.stoppedAtSec !== undefined ? `, recitation over at ${r.stoppedAtSec} s` : ""),
+      );
+      return toRecognition(tilawa, r, t0);
+    } catch (e) {
+      fail(e);
+      throw e;
+    } finally {
+      analysis?.dispose();
+      release();
+    }
+  }
+
+  return {
+    poll,
+    settle,
+    finish,
+    cancel() {
+      done = true;
+      analysis?.dispose();
+      release();
+    },
+    get failed() {
+      return failed;
+    },
+    get recitationOver() {
+      return analysis?.stopped ?? false;
+    },
+    get secondsFed() {
+      return analysis?.secondsFed ?? 0;
+    },
+    behindSec() {
+      try {
+        return analysis ? analysis.behindSec(src.size()) : 0;
+      } catch {
+        return Infinity;
+      }
+    },
+  };
+}

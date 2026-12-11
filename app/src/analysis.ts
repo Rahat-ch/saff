@@ -46,6 +46,8 @@ export interface AnalysisResult {
 export interface FeedHooks {
   /** Called after every chunk with the fraction of the file fed so far; may await (e.g. to let the UI breathe). */
   onChunk?: (fraction: number) => void | Promise<void>;
+  /** Checked before each chunk of a poll: true ends the poll early, between whole chunks (e.g. the recorder stopped). */
+  interrupted?: () => boolean;
 }
 
 export class Analysis {
@@ -117,12 +119,13 @@ export class Analysis {
   /** Feeds up to `chunks` whole seconds from the current position. Returns the seconds fed. */
   private async feedWhole(src: ByteSource, chunks: number, total: number, hooks: FeedHooks): Promise<number> {
     const chunk = this.chunkBytes;
+    const going = () => !this.stopped && !hooks.interrupted?.();
     let fed = 0;
-    while (fed < chunks && !this.stopped) {
+    while (fed < chunks && going()) {
       const n = Math.min(READ_SEC, chunks - fed);
       const bytes = await src.read(this.wav!.dataStart + this.bytesFed, n * chunk);
       const whole = Math.floor(bytes.length / chunk);
-      for (let i = 0; i < whole && !this.stopped; i++, fed++) {
+      for (let i = 0; i < whole && going(); i++, fed++) {
         await this.push(bytes.subarray(i * chunk, (i + 1) * chunk));
         await hooks.onChunk?.(this.bytesFed / total);
       }

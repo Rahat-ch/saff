@@ -211,3 +211,21 @@ test("behindSec counts unread audio", async () => {
   assert.equal(a.secondsFed, 9);
   assert.ok(Math.abs(a.behindSec(file.size()) - (1 + 100 / SEC)) < 1e-9);
 });
+
+test("an interrupted poll stops between whole chunks, and finish carries on identically", async () => {
+  const data = audio(30 * SEC + 777, 4);
+  const full = new GrowingFile(wavHeader(data.length));
+  full.append(data);
+  const b = await batch(full);
+
+  const log: string[] = [];
+  const a = new Analysis(() => fakeSession(log));
+  const file = new GrowingFile(wavHeader(0));
+  file.append(data);
+  await a.poll(file, { interrupted: () => a.secondsFed >= 7 });
+  assert.equal(a.secondsFed, 7);
+  assert.equal(a.bytesFed, 7 * SEC);
+  file.finalize();
+  assert.deepEqual(await a.finish(file), b.r);
+  assert.deepEqual(log, b.log);
+});

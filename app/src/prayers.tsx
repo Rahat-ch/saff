@@ -14,9 +14,13 @@ import {
   type AudioRecorder,
   type RecorderState,
 } from "expo-audio";
-import { recognizeFile, prepare, isReady, warmUp } from "./recognizer";
+import { recognizeFile, prepare, isReady, startLiveAnalysis, warmUp, type LiveAnalysis } from "./recognizer";
 import { stopContext } from "./endOfRecitation";
+import type { Recognition } from "./api";
 import { audioFile, beginRecording, deletePrayer, finishRecording, listPrayers, recoverInterrupted, savePrayer, type Prayer } from "./store";
+
+/** How often live analysis reads what the recorder has written. */
+const LIVE_POLL_MS = 5000;
 
 // 16 kHz mono 16-bit WAV: what the recognizer wants, and still readable if the app is closed mid-recording
 // (AAC/m4a files are unreadable until the recorder finalizes them). About 1.9 MB per minute.
@@ -70,6 +74,9 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
   const [progress, setProgress] = useState<Record<string, number>>({});
   const busy = useRef(false);
   const current = useRef<Prayer | null>(null);
+  // Live analysis of the prayer being recorded (null when it couldn't start: it is then analyzed after the prayer).
+  const live = useRef<LiveAnalysis | null>(null);
+  const livePoll = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // A prayer still marked "recording" at launch was cut off when iOS closed the app. Recover and analyze it.
   useEffect(() => {
@@ -97,6 +104,16 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
     setPrayers((list) => list.filter((x) => x.id !== p.id));
   }
 
+  /** Saves the result, then deletes the audio: once the ayahs are identified it isn't needed. */
+  async function succeed(analyzing: Prayer, result: Recognition) {
+    await update({ ...analyzing, status: "done", result });
+    try {
+      const audio = audioFile(analyzing);
+      if (audio.exists) audio.delete();
+    } catch {}
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  }
+
   async function analyze(p: Prayer) {
     const analyzing: Prayer = { ...p, status: "analyzing", error: undefined };
     await update(analyzing);
@@ -114,19 +131,37 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
       report(0);
       // Stop analyzing once the recited rak'ahs are over (Maghrib, Isha: the silent rak'ahs hold nothing to find).
       const result = await recognizeFile(audioFile(p).uri, report, stopContext(new Date(p.startedAt), p.name));
-      await update({ ...analyzing, status: "done", result });
-      // Privacy: once the ayahs are identified, the prayer audio isn't needed. Keep only the results.
-      try {
-        const audio = audioFile(p);
-        if (audio.exists) audio.delete();
-      } catch {}
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await succeed(analyzing, result);
     } catch (e: any) {
       await update({ ...analyzing, status: "error", error: String(e?.message ?? e) });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setProgress(({ [p.id]: _, ...rest }) => rest);
     }
+  }
+
+  /** Finishes the live analysis of a prayer just recorded: only the last seconds are left. Falls back to batch. */
+  async function finishLive(p: Prayer, lv: LiveAnalysis) {
+    const analyzing: Prayer = { ...p, status: "analyzing", error: undefined };
+    await update(analyzing);
+    const report = (f: number) => setProgress((m) => ({ ...m, [p.id]: f }));
+    let result: Recognition;
+    try {
+      result = await lv.finish(audioFile(p).uri, report);
+    } catch {
+      setProgress(({ [p.id]: _, ...rest }) => rest);
+      return analyze(p); // live couldn't be trusted: analyze the whole recording, as before
+    }
+    try {
+      await succeed(analyzing, result);
+    } finally {
+      setProgress(({ [p.id]: _, ...rest }) => rest);
+    }
+  }
+
+  function stopLivePolling() {
+    if (livePoll.current) clearInterval(livePoll.current);
+    livePoll.current = null;
   }
 
   async function start() {
@@ -153,6 +188,11 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
       if (recorder.uri) {
         current.current = await beginRecording(recorder.uri, now, ".wav");
         upsert(current.current);
+        // Analyze while the prayer goes on, a few seconds at a time, so the results are ready right after the salam.
+        live.current?.cancel();
+        live.current = startLiveAnalysis(recorder.uri, stopContext(now));
+        stopLivePolling();
+        if (live.current) livePoll.current = setInterval(() => live.current?.poll(), LIVE_POLL_MS);
       }
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       warmUp(); // load the model while the prayer goes on, so results come sooner after the salam
@@ -175,16 +215,27 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
     busy.current = true;
     try {
       const durationSec = recorder.currentTime;
+      stopLivePolling();
       await recorder.stop();
       await setAudioModeAsync({ allowsRecording: false, allowsBackgroundRecording: false });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const started = current.current;
       current.current = null;
       setStartedAt(null);
-      if (!started) return null;
+      const lv = live.current;
+      live.current = null;
+      if (!started) {
+        lv?.cancel();
+        return null;
+      }
+      await lv?.settle(); // no read of the file while it moves
       const p = await finishRecording({ ...started, tempUri: recorder.uri ?? started.tempUri }, durationSec);
       upsert(p);
-      analyze(p);
+      if (lv && !lv.failed) finishLive(p, lv);
+      else {
+        lv?.cancel();
+        analyze(p);
+      }
       return p;
     } finally {
       busy.current = false;

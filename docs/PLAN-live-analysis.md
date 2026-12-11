@@ -9,7 +9,9 @@ changing anything.
 Today the whole recording is analyzed after the user taps **Prayer finished**: a 9½-minute prayer takes
 about 52 s on an iPhone 16 Pro Max, and the 15-minute Friday Fajr on 11 Dec took 116 s. Instead, feed the audio
 to tilawa *while the prayer is going on*, so that when the user taps Prayer finished only the last few seconds
-are left, and the results appear in about 1-3 s.
+are left, and the results appear in about 1-3 s. Then, in Maghrib, Isha and other prayers with two recited
+rak'ahs, stop listening by itself once the recited rak'ahs are over (section 6), so the silent rak'ahs cost no
+battery.
 
 Requirements:
 
@@ -112,6 +114,70 @@ during prayer. Do not build it; the listening screen stays as it is.
 without the audio. Consider storing `levels` (one number per second, about 900 numbers for 15 min) in the
 result, so a later app version can re-summarize old prayers. Not required for live analysis.
 
+### 6. Stop listening after the recited rak'ahs (Maghrib, Isha, and other 2-loud-rak'ah prayers)
+
+Decided by Rahat (2026-12-11): this is the goal of the live analysis for 3- and 4-rak'ah prayers. Once the two
+recited rak'ahs are over, stop the mic, so the silent rak'ahs are never recorded or analyzed. Research, measurements
+and sources: `docs/research/silent-rakahs-stop-early-2026-12-11.md` (read §2, §5 and §6 before building).
+
+**Already in the app (2026-12-11, commit 300c770), so don't rebuild them:**
+- Dhuhr and Asr (silent throughout): Saff asks before listening (`confirmAudiblePrayer` in `app/src/prayerActions.ts`).
+- A 30-minute cap (`MAX_LISTEN_MIN` in `app/src/surahs.ts`), enforced in `listening.tsx` and in `prayers.tsx`.
+- Guidance to start right before the takbir, and on long nights to start a new one before each set of rak'ahs.
+
+**Detector (pure, unit-tested): `app/src/endOfRecitation.ts`**
+
+```ts
+export const STOP_AFTER_SILENT_SEC = 90; // tune on recordings; never below ~2x the longest in-recitation gap (47 s on ICF)
+export const MIN_RECITED_RAKAHS = 2;
+export interface StopContext { name?: string; startedAt: Date; ramadanNight: boolean }
+/** The time (s) at which nothing more will be recited, or null if that can't be known yet. */
+export function recitationOverAt(locks: Lock[], nowSec: number, ctx: StopContext): number | null
+```
+
+It returns a time only when all of these hold:
+- at least 2 recited rak'ahs: each a Fatiha segment plus a strong non-Fatiha segment, by `summarize`'s rules;
+- `STOP_AFTER_SILENT_SEC` with no *new* word. Ignore re-locks of the same word: tilawa re-emits the last word
+  27–91 s after the imam stops, in all 4 ICF recordings. This needs `word` on `Lock` (add it in `recognizer.ts`);
+- the prayer isn't excluded: named Tarawih, Qiyam or Eid; or the clock says Qiyam; or a Ramadan night from the
+  Isha hour until Fajr (Isha runs into Tarawih). Witr's third rak'ah is recited aloud, which is another reason for
+  the night exclusions. The 30-minute cap still bounds excluded prayers.
+
+**Phase A: use it in today's batch analysis first** (cheap, and tests the rule on real prayers before it controls
+the mic). In `recognizeFile`, call the detector every 5 s of audio. Once it returns a time, stop feeding, end the
+session and summarize. Analysis gets shorter by the silent tail (12–37% on the ICF recordings), and the summary is
+unchanged except that the last `endSec` no longer includes re-locks. Save `stoppedAtSec` with the result.
+
+**Phase B: stop the mic, with live analysis.**
+- After each `poll()` that fed audio, if the live analysis is healthy, not behind by more than 10 s, and the
+  setting is on, call `recitationOverAt(live.locks, live.secondsFed, ctx)`.
+- On a result, call `stop({ auto: true })`: the same path as tapping Prayer finished (stop the recorder, deactivate
+  the audio session, `finishRecording`, `live.finish`). Save `autoStoppedAtSec`. **No haptic or sound**: the user is
+  still praying.
+- If live analysis isn't healthy, never auto-stop. Every failure leaves Saff recording until the tap or the cap.
+
+**UX**
+- The prayer page says "Saff stopped listening at m:ss, after the recited rak'ahs".
+- A setting "Stop listening after the recited rak'ahs", on by default.
+- A local notification is optional (needs `expo-notifications` and a permission prompt). Ask Rahat first.
+
+**Later (optional):** tilawa already recognizes takbir, "sami' Allahu liman hamidah" and the taslim internally but
+doesn't report them. An upstream `phrase` event would allow stopping right after the taslim in Fajr, Jumu'ah and
+each Tarawih set.
+
+**Tests**
+1. Unit (`app/test/endOfRecitation.test.ts`, no audio): the 91 s re-lock doesn't delay the stop; a latecomer who
+   hears only rak'ah 2 never stops; Tarawih, Qiyam and Ramadan nights never stop; a 45 s gap between rak'ahs with one
+   recited rak'ah doesn't stop; a 40 s sajdah of recitation inside rak'ah 2 doesn't stop.
+2. Node replay over `recordings/icf/*` (gitignored; skip when absent): cache each lock stream as JSON, replay it
+   second by second, assert the stop comes after the last labelled word and `summarize` still matches
+   `labels.txt`. Log the stop times (expected about 357, 698, 502 and 452 s at 90 s).
+3. A fake Tarawih (icf-3 + 120 s of room tone + icf-1, with ffmpeg): named Tarawih it must not stop.
+4. A latecomer (icf-3 cut to start at the rak'ah 2 Fatiha, about 300 s): it must never stop.
+5. New labelled recordings of a real Maghrib and Isha: the first measured silent tails, to tune the 90 s.
+6. Device, screen locked, icf-3 played from the Mac: the orange mic dot goes off about 90 s after 87:19 and the
+   result is ready without a tap. Compare battery over a few 15-minute runs with and without auto-stop.
+
 ## Testing
 
 1. **Unit test (Node, `app/test`)**: make `Analysis` independent of expo-file-system (it takes bytes), so it
@@ -147,6 +213,12 @@ result, so a later app version can re-summarize old prayers. Not required for li
   accepting a different summary.
 
 ## Done when
+
+For section 6:
+- On the ICF replays, the stop comes after the last labelled word and the summaries match `labels.txt`.
+- On device, the mic turns off by itself in a recited prayer and never in a Tarawih-named one.
+
+For the rest:
 
 - Results show within a few seconds of Prayer finished on device, with the screen locked during the prayer.
 - The summary for the test recordings is unchanged.

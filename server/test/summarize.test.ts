@@ -93,3 +93,28 @@ test("segment times come from the first and last lock", () => {
 test("empty input gives an empty summary", () => {
   assert.deepEqual(summarize([]), { rakahs: [], ayahs: [], dropped: [] });
 });
+
+const at = (spec: string): Lock[] =>
+  spec.split(" ").map((s) => {
+    const [ref, t] = s.split("@");
+    const [surah, ayah] = ref!.split(":").map(Number);
+    return { surah: surah!, ayah: ayah!, timeSec: Number(t) };
+  });
+const segs = (s: ReturnType<typeof summarize>) =>
+  s.rakahs.map((r) => r.segments.map((g) => `${g.surah}:${g.fromAyah}-${g.toAyah}`).join(" "));
+
+test("drops two ayahs of an unseen surah locked far apart (icf-1 tail after the prayer)", () => {
+  const s = summarize(at("1:4@43 1:7@55 18:1@75 18:7@132 1:3@190 1:7@204 100:2@226 100:11@262 112:2@347 112:3@444"));
+  assert.deepEqual(segs(s), ["1:4-7 18:1-7", "1:3-7 100:2-11"]);
+  assert.deepEqual(s.dropped.map((l) => `${l.surah}:${l.ayah}`), ["112:2", "112:3"]);
+});
+
+test("drops backward single hits of an unseen surah (icf-4 tail)", () => {
+  const s = summarize(at("1:3@69 1:7@85 42:49@109 42:50@123 42:51@141 42:53@184 1:3@230 1:7@242 42:50@266 42:51@277 42:52@303 42:53@348 112:3@506 112:2@525"));
+  assert.deepEqual(segs(s), ["1:3-7 42:49-53", "1:3-7 42:50-53"]);
+});
+
+test("keeps a short surah whose ayahs come in quick succession", () => {
+  const s = summarize(at("1:1@0 1:7@30 112:2@40 112:3@44 1:1@120 1:7@150 113:1@160 113:2@163 113:5@170"));
+  assert.deepEqual(segs(s), ["1:1-7 112:2-3", "1:1-7 113:1-5"]);
+});

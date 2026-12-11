@@ -78,31 +78,38 @@ function segmentsOfRun(run: Lock[]): Lock[][] {
 
 const distinctAyahs = (locks: Lock[]) => new Set(locks.map((l) => l.ayah)).size;
 
+/** Two locked ayahs further apart than this don't make a believable two-ayah passage on their own. */
+export const MAX_TWO_AYAH_SPAN_SEC = 60;
+
+/** Enough evidence on its own that the imam recited this passage: 3+ ayahs, or 2 ayahs in quick succession. */
+function isStrong(seg: Lock[]): boolean {
+  const n = distinctAyahs(seg);
+  return n >= 3 || (n === 2 && seg[seg.length - 1]!.timeSec - seg[0]!.timeSec <= MAX_TWO_AYAH_SPAN_SEC);
+}
+
 /**
- * Locks that are likely false hits:
- * - a run on a single ayah in a surah that appears nowhere else in the prayer (Al-Fatiha excepted);
- * - a run on a single ayah sandwiched between two runs of one other surah (Al-Fatiha excepted);
+ * Locks that are likely false hits (tilawa now and then locks a single ayah of another surah):
+ * - a weak segment (one ayah, or two ayahs far apart) in a surah with no strong segment anywhere in the prayer;
+ * - a single-ayah run sandwiched between two runs of one other surah;
  * - inside a run, a single-ayah segment that jumped away from a longer segment of the same run.
+ * Al-Fatiha is only subject to the last rule: a far-field Fatiha can yield a single lock.
  */
 function strayLocks(locks: Lock[]): Set<Lock> {
   const stray = new Set<Lock>();
-  const runs = runsOf(locks);
-  const runsPerSurah = new Map<number, number>();
-  for (const r of runs) runsPerSurah.set(r[0]!.surah, (runsPerSurah.get(r[0]!.surah) ?? 0) + 1);
+  const runs = runsOf(locks).map((run) => ({ surah: run[0]!.surah, segs: segmentsOfRun(run) }));
+  const strongSurahs = new Set(runs.filter((r) => r.segs.some(isStrong)).map((r) => r.surah));
 
-  runs.forEach((run, i) => {
-    const surah = run[0]!.surah;
-    if (surah !== FATIHA && distinctAyahs(run) === 1) {
-      const prev = runs[i - 1]?.[0]!.surah;
-      const next = runs[i + 1]?.[0]!.surah;
-      const alone = runsPerSurah.get(surah) === 1;
-      const sandwiched = prev !== undefined && prev === next;
-      if (alone || sandwiched) for (const l of run) stray.add(l);
-      return;
-    }
-    const segs = segmentsOfRun(run);
-    if (segs.some((s) => distinctAyahs(s) > 1)) {
-      for (const s of segs) if (distinctAyahs(s) === 1) for (const l of s) stray.add(l);
+  runs.forEach(({ surah, segs }, i) => {
+    const runHasLonger = segs.some((s) => distinctAyahs(s) > 1);
+    const prev = runs[i - 1]?.surah;
+    const sandwiched = segs.length === 1 && prev !== undefined && prev === runs[i + 1]?.surah;
+    for (const seg of segs) {
+      const single = distinctAyahs(seg) === 1;
+      const drop =
+        surah === FATIHA
+          ? single && runHasLonger
+          : !strongSurahs.has(surah) || (single && (runHasLonger || sandwiched));
+      if (drop && !isStrong(seg)) for (const l of seg) stray.add(l);
     }
   });
   return stray;

@@ -82,6 +82,14 @@ Mac real-time factor 0.024 (lite) / 0.032 (full). **Phone speed is unmeasured** 
   `web/**`), text from the Worker.
 - **Step 4 done** in the app: nothing calls `server/` (`API_URL` is gone; `EXPO_PUBLIC_QURAN_URL` overrides the Worker).
 
+## Done on 2026-12-11: live analysis and stopping after the recited rak'ahs
+
+See `docs/PLAN-live-analysis.md` ("Results"). The prayer is analyzed while it is recorded (`app/src/analysis.ts`,
+`startLiveAnalysis` in `recognizer.ts`), with identical results to analyzing the finished file; any failure falls
+back to batch. Simulator: results 1.2 s after the stop of a 30-minute recording. Saff stops the mic about 90 s after
+the last new word once two recited rak'ahs were heard (`app/src/endOfRecitation.ts`); on the ICF recordings that
+skips 12-37% of the audio. Device build with both installed 2026-12-11; real-prayer test pending.
+
 ## Steps
 
 ### 1. Record WAV instead of AAC (app) — DONE

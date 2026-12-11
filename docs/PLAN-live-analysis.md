@@ -1,6 +1,7 @@
 # Plan: analyze the prayer while it is being recorded
 
-Status: **planned, not started** (written 11 Dec 2026). For a new Claude session: read this file,
+Status: **built** (11 Dec 2026): section 6 phase A, sections 1-3, section 6 phase B. Device test in a real
+prayer still to do (see "Results" at the end). For a new Claude session: read this file,
 `README.md`, and `app/src/recognizer.ts`, `app/src/prayers.tsx`, `app/src/wav.ts`, `app/src/store.ts` before
 changing anything.
 
@@ -225,3 +226,45 @@ For the rest:
 - Every failure path falls back to batch analysis, and the existing tests pass (`cd app && npm test`,
   `npx tsc --noEmit`).
 - README and `docs/PLAN-on-device.md` mention the new behaviour and measured timings.
+
+## Results (11 Dec 2026)
+
+**What was built:**
+- `app/src/endOfRecitation.ts`: `recitationOverAt`, `isRamadanNight` (Umm al-Qura table 2026-2035, one day of
+  sighting slack each side; past the table it counts every night as Ramadan, so Saff keeps listening), tests in
+  `app/test/endOfRecitation.test.ts`.
+- `app/src/analysis.ts`: `Analysis`, the one chunk feeder for both paths. It reads through a `ByteSource`, so the
+  same code runs on the phone and in Node. The detector runs inside it every 5 s of audio, so batch and live stop
+  at the same chunk. `recognizeFile` is `analysis.finish(file)` from byte 0; live analysis is `poll()` every 5 s
+  while recording, then `finish()` on the moved file. Polls can be interrupted between whole chunks, so `stop()`
+  never moves the file during a read.
+- `startLiveAnalysis` (`recognizer.ts`) and the wiring in `prayers.tsx`. Phase B: `stop({ auto: true })` when the
+  detector fired, live is healthy, and the poll in which it fired started at most 10 s behind (measured then,
+  because once the analysis stops feeding, "behind" only grows). No haptic. `Prayer.autoStoppedAtSec`; the prayer
+  page shows it; the listening screen moves to the result.
+- Setting "Stop listening after the recited rak'ahs" (home screen, on by default, `Documents/settings.json`).
+  Off also turns off the batch trim.
+- Results now save `levels` (dBFS per second, rounded to 0.1) and `stoppedAtSec`.
+
+**Node, tilawa lite, 2 threads (`server/scripts/icf-replay.ts`, `app/test/icfReplay.test.ts`):**
+- Live equals batch: one pass vs. a poller on a growing WAV (header with placeholder sizes, a writer on a timer
+  at 25-40x real time, uneven steps), with and without the stop: **identical locks, words, times, levels and stop
+  point in all 16 runs.**
+- Phase A stop (detector every 5 s): icf-1 360 s (36% of the audio not analyzed), icf-2 700 s (12%),
+  icf-3 505 s (12%), icf-4 455 s (28%). Summaries unchanged.
+- Replayed second by second: 358, 699, 502 and 452 s; each 90-110 s after the last labelled word, summaries
+  match `labels.txt`.
+- Fake Tarawih (icf-3 + 120 s room tone + icf-1): named Tarawih, or on a Ramadan night, it never stops. Unnamed on
+  a night outside Ramadan it stops at 502 s, after the first pair (the documented residual risk).
+- Latecomer (icf-3 from 300 s, the rak'ah 2 Fatiha): never stops.
+- Note: icf-4's summary is `1:1-7 42:47-53 | 1:1-7 42:50-53` with or without the stop (lite model, before this
+  work too); the ayah coverage matches the labels.
+
+**Simulator:** the header iOS writes while recording: audio at byte 4096 (after the FLLR chunk), and the header's
+data size already matched the file length at the first read. A 30-minute recording (Release build, the Mac mic
+barely heard the speakers, so no locks) stopped by the cap: 1795 of 1800 s analyzed while recording (354 polls, at
+most 16.9 s behind, likely the first poll while the model loaded), **results 1.2 s after the stop**.
+
+**Still to do on device:** auto-stop in a real recited prayer with the screen locked (first try: Jumu'ah, 11 Dec);
+results time after Prayer finished; battery over 15-20 minutes with and without auto-stop; kill mid-recording and
+relaunch; start a prayer while an old one is analyzing.

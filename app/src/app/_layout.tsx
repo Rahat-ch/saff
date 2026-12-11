@@ -10,6 +10,9 @@ import { Amiri_400Regular, Amiri_700Bold } from "@expo-google-fonts/amiri";
 import { PrayersProvider } from "../prayers";
 import { colors } from "../theme";
 
+// Deep links (saff://pray from the widget) still get the home screen underneath, so back and swipe go home.
+export const unstable_settings = { initialRouteName: "index" };
+
 SplashScreen.preventAutoHideAsync();
 
 // Pick up over-the-air fixes when the app comes back to the foreground.
@@ -50,7 +53,7 @@ export default function RootLayout() {
         }}
       >
         <Stack.Screen name="index" />
-        <Stack.Screen name="prayer/[id]" options={{ gestureEnabled: true }} />
+        <Stack.Screen name="prayer/[id]" options={{ gestureEnabled: true, fullScreenGestureEnabled: true }} />
         <Stack.Screen
           name="listening"
           options={{ presentation: "fullScreenModal", animation: "fade", gestureEnabled: false }}

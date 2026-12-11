@@ -19,8 +19,9 @@ export default function Listening() {
 
   async function finish() {
     const p = await stop();
-    if (p) router.replace(`/prayer/${p.id}`);
-    else router.back();
+    // Close the full-screen modal, then push the prayer onto the home stack so it swipes back to home like any page.
+    router.dismissAll();
+    if (p) setTimeout(() => router.push(`/prayer/${p.id}`), 50);
   }
 
   useEffect(() => {

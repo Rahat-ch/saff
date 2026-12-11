@@ -8,7 +8,7 @@ import { colors } from "../theme";
 export default function Pray() {
   const { start } = usePrayers();
   useEffect(() => {
-    start().then((ok) => router.replace(ok ? "/listening" : "/"));
+    start().then((ok) => (ok ? router.replace("/listening") : router.replace("/")));
   }, []);
   return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
 }

@@ -37,9 +37,26 @@ Mac real-time factor 0.024 (lite) / 0.032 (full). **Phone speed is unmeasured** 
 - Seeding test prayers into the simulator: write `<id>.json` + `<id>.m4a` into
   `$(xcrun simctl get_app_container booted com.rahatcodes.saff data)/Documents/prayers/` (shape: `Prayer` in `app/src/store.ts`).
 
+## Done on 2026-12-10 (late evening)
+
+- **Working end to end on Rahat's iPhone 16 Pro Max** (via the local server for recognition): tap Start, lock the
+  phone, play a prayer, unlock, Prayer finished. The listening screen survived 3.5 minutes locked, and the result was
+  right (Al-Fatiha, Quraysh, Al-Fatiha, An-Nasr from the 2026-10-08 Haram Maghrib clip).
+- **Step 1 below is done:** the app records 16 kHz mono 16-bit WAV into Documents (`RECORDING` in `src/prayers.tsx`).
+- **Prayers can't be lost:** a prayer is saved with status `recording` when recording starts, and
+  `recoverInterrupted()` in `src/store.ts` repairs the WAV header and analyzes it on the next launch. (The first device
+  test lost an AAC recording when the app was reset while locked; the cause wasn't found, there was no crash report.)
+- **Audio is deleted once the ayahs are found**; the recording cap is 3 hours (tahajjud, taraweeh).
+- **iOS gotcha:** `setAudioModeAsync` must include `playsInSilentMode: true` with `allowsRecording: true`, or it throws.
+- **Device build** (free Personal Team `WQML2ZS3F2`, never Yabai Labs `4W8B62X6MA`; `ios.appleTeamId` is set in app.json):
+  `cd app/ios && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -workspace Saff.xcworkspace -scheme Saff -configuration Release -destination 'id=00008140-000610493A3B001C' -derivedDataPath build-device -allowProvisioningUpdates DEVELOPMENT_TEAM=WQML2ZS3F2 build`
+  then `xcrun devicectl device install app --device 18A5D1AC-B665-5F7A-A268-1EC9F34533AD build-device/Build/Products/Release-iphoneos/Saff.app`.
+  Don't delete `app/ios/build`: `pod install` writes React Native codegen there (rerun `pod install` if it's gone).
+- Disk space ran out once during builds; keep an eye on `df -h ~`.
+
 ## Steps
 
-### 1. Record WAV instead of AAC (app)
+### 1. Record WAV instead of AAC (app) — DONE
 
 Recognition needs PCM. Record 16 kHz mono 16-bit linear PCM directly so no decoder is needed on device:
 in `app/src/prayers.tsx`, replace `RecordingPresets.HIGH_QUALITY` with custom `RecordingOptions`

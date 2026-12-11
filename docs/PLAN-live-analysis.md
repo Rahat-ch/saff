@@ -101,11 +101,10 @@ interface LiveAnalysis {
   `recoverInterrupted` and the launch backlog still analyze them in batch, unchanged.
 - Progress on the prayer page: while finishing live, `progress[p.id]` can go straight to ~0.98, then 1.
 
-### 4. Optional: show what has been heard so far (listening screen)
+### 4. Decided: no "heard so far" display
 
-`LiveAnalysis` could expose the current surah (`summarize(locks).rakahs`), and `app/src/app/listening.tsx`
-could show "Rak'ah 1 · As-Sajdah 14". This is a product decision: it might distract during prayer. **Ask
-Rahat before building it.** Off by default.
+Rahat decided (2026-12-11) not to show the current surah or ayah on the listening screen: it would distract
+during prayer. Do not build it; the listening screen stays as it is.
 
 ### 5. Save loudness levels with the result (small, related)
 

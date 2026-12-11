@@ -67,6 +67,11 @@ Mac real-time factor 0.024 (lite) / 0.032 (full). **Phone speed is unmeasured** 
 - **Simulator (Release, M-series Mac): icf-3, 574 s of audio, in 43.8 s** (including model load), result identical
   to Node with the lite model: rak'ah 1 = 1:4-7, 20:2-24, 112:2-3; rak'ah 2 = 1:3-7, 87:3-19. The lite model locks a
   few ayahs late and keeps the 112 false hit; the full model (94% recall) did better on Node.
+- **Summary fixes (after checking icf-3):** the audio had recitation before each first lock, so tilawa locks late.
+  Now Al-Fatiha always shows 1-7; locks of another surah in the few seconds before a late Fatiha are dropped
+  (misheard Fatiha: icf-3's 112:2-3); and a surah first locked at ayah 2 or 3 starts at ayah 1 when the seconds
+  before were voiced (per-second loudness, passed as `levels`). With the lite model, all four ICF recordings now
+  match `labels.txt` (before: icf-3 had 20:2, 112:2-3, 87:3; icf-1 had 100:2).
 - **iPhone 16 Pro Max (Release, 2 threads): icf-3 in 51.9 s** (real-time factor 0.09, so a 10-minute prayer takes
   under a minute), same result as the simulator and Node. Well under the 2-minute bar: no need for live streaming.
 - **Step 3 done: Worker deployed** at `https://saff-quran.rahat-19b.workers.dev` (`worker/`, secrets pushed).

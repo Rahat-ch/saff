@@ -29,7 +29,17 @@ export interface Summary {
   dropped: Lock[];
 }
 
+export interface SummarizeOptions {
+  /**
+   * Loudness of the recording, one dBFS value per second (see `levelDb`). Lets a surah whose first ayah or two
+   * weren't recognized start at ayah 1 when someone was audibly reciting just before. Without it, no surah is
+   * extended.
+   */
+  levels?: number[];
+}
+
 export const FATIHA = 1;
+export const FATIHA_AYAHS = 7;
 /** Up to this many missing ayahs between two locks are filled in when the imam moved forward. */
 export const MAX_GAP = 8;
 
@@ -139,12 +149,82 @@ export function groupRakahs(segments: Segment[]): Rakah[] {
   return rakahs;
 }
 
+/**
+ * tilawa needs a few words before it locks, so a passage's first lock often comes an ayah or more late.
+ * Before a Fatiha whose first lock is at ayah k, the imam was reciting Fatiha 1..k-1: allow this many seconds per
+ * missing ayah, and treat locks of another surah inside that window as misheard Fatiha.
+ */
+export const FATIHA_LEAD_SEC_PER_AYAH = 5;
+/** A surah's first lock at ayah 2 or 3 may be extended back to ayah 1; further in, the imam likely started there. */
+export const MAX_MISSING_OPENING_AYAHS = 2;
+/** How far back to look for audible recitation, per missing opening ayah. */
+export const OPENING_LEAD_SEC_PER_AYAH = 6;
+/** A second counts as voiced when it's this many dB above the recording's quiet floor (its 10th percentile). */
+export const VOICED_ABOVE_FLOOR_DB = 8;
+
+/** Loudness of one stretch of mono samples, in dBFS. */
+export function levelDb(samples: Float32Array): number {
+  let sum = 0;
+  for (let i = 0; i < samples.length; i++) sum += samples[i]! * samples[i]!;
+  const rms = Math.sqrt(sum / Math.max(1, samples.length));
+  return rms > 0 ? Math.max(-120, 20 * Math.log10(rms)) : -120;
+}
+
+/**
+ * Locks of other surahs inside the lead-in of a Fatiha that was locked late: that was the Fatiha being misheard.
+ * The window is short (5 s per missing Fatiha ayah), far less than the ruku and sujood before a new rak'ah, so it
+ * doesn't reach the end of the previous rak'ah's recitation.
+ */
+function misheardBeforeFatiha(locks: Lock[]): Set<Lock> {
+  const out = new Set<Lock>();
+  for (const run of runsOf(locks)) {
+    const first = run[0]!;
+    if (first.surah !== FATIHA || first.ayah <= 1) continue;
+    const windowStart = first.timeSec - (first.ayah - 1) * FATIHA_LEAD_SEC_PER_AYAH;
+    for (let j = locks.indexOf(first) - 1; j >= 0 && locks[j]!.timeSec >= windowStart; j--) {
+      if (locks[j]!.surah !== FATIHA) out.add(locks[j]!);
+    }
+  }
+  return out;
+}
+
+/** Whether at least `seconds` whole seconds in [from, to) are voiced. */
+function voicedSeconds(levels: number[], from: number, to: number): number {
+  const sorted = [...levels].sort((a, b) => a - b);
+  const floor = sorted[Math.floor(sorted.length * 0.1)] ?? -120;
+  let n = 0;
+  for (let t = Math.max(0, Math.floor(from)); t < Math.min(levels.length, Math.floor(to)); t++) {
+    if (levels[t]! > floor + VOICED_ABOVE_FLOOR_DB) n++;
+  }
+  return n;
+}
+
+/**
+ * Al-Fatiha is recited whole in every rak'ah, so it is always 1-7. A surah that starts at ayah 2 or 3 starts at
+ * ayah 1 instead when, in the seconds before its first lock (after the previous passage), there was at least one
+ * voiced second per missing ayah: the imam was reciting, tilawa just hadn't locked yet. An imam starting
+ * mid-surah (say Al Imran 189) is left alone.
+ */
+function completeOpenings(segments: Segment[], levels: number[] | undefined): Segment[] {
+  return segments.map((s, i) => {
+    if (s.isFatiha) return { ...s, fromAyah: 1, toAyah: FATIHA_AYAHS };
+    const missing = s.fromAyah - 1;
+    if (!levels || missing < 1 || missing > MAX_MISSING_OPENING_AYAHS) return s;
+    const prev = segments[i - 1];
+    const from = Math.max(s.startSec - missing * OPENING_LEAD_SEC_PER_AYAH, prev ? prev.endSec + 1 : 0);
+    return voicedSeconds(levels, from, s.startSec) >= missing ? { ...s, fromAyah: 1 } : s;
+  });
+}
+
 /** Locks in time order (as tilawa emitted them) to the prayer summary. */
-export function summarize(input: Lock[]): Summary {
-  const locks = dedupe(input);
+export function summarize(input: Lock[], options: SummarizeOptions = {}): Summary {
+  const all = dedupe(input);
+  const misheard = misheardBeforeFatiha(all);
+  const locks = dedupe(all.filter((l) => !misheard.has(l)));
   const stray = strayLocks(locks);
   // Dropping strays can make two runs of the same surah adjacent; recomputing joins them.
   const ayahs = dedupe(locks.filter((l) => !stray.has(l)));
-  const segments = runsOf(ayahs).flatMap(segmentsOfRun).map(toSegment);
-  return { rakahs: groupRakahs(segments), ayahs, dropped: locks.filter((l) => stray.has(l)) };
+  const segments = completeOpenings(runsOf(ayahs).flatMap(segmentsOfRun).map(toSegment), options.levels);
+  const dropped = all.filter((l) => misheard.has(l) || stray.has(l));
+  return { rakahs: groupRakahs(segments), ayahs, dropped };
 }

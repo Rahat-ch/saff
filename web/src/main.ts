@@ -2,7 +2,7 @@
 // Recognition runs in the browser with tilawa; nothing is uploaded. Static files only.
 import { createTilawa, prepareMicrophone, type Tilawa } from "@tilawa/core/web";
 import type { EngineEvent, TilawaSession } from "@tilawa/core";
-import { summarize, type Lock, type Rakah } from "./summarize.ts";
+import { levelDb, summarize, type Lock, type Rakah } from "./summarize.ts";
 import { passage, surah } from "./quran.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -89,7 +89,17 @@ $("record").onclick = async () => {
         () => {},
       );
     });
-    const mic = await tilawa.listen(session, { prepared });
+    // Loudness per second (mean power of the ~20 ms levels), so the summary can tell recitation from silence.
+    const power: { sum: number; n: number }[] = [];
+    const mic = await tilawa.listen(session, {
+      prepared,
+      onLevel: (db) => {
+        const t = Math.floor(session.now() / 1000);
+        const p = (power[t] ??= { sum: 0, n: 0 });
+        p.sum += 10 ** (db / 10);
+        p.n++;
+      },
+    });
     $("timer").textContent = "0:00";
     $("live").textContent = "";
     timer = window.setInterval(() => ($("timer").textContent = clock(session.now() / 1000)), 500);
@@ -100,7 +110,8 @@ $("record").onclick = async () => {
       await mic.stop();
       const durationSec = session.now() / 1000;
       session.dispose();
-      render(summarize(locks).rakahs, durationSec);
+      const levels = Array.from(power, (p) => (p && p.n ? 10 * Math.log10(p.sum / p.n || 1e-12) : -120));
+      render(summarize(locks, { levels }).rakahs, durationSec);
     };
   } catch (e) {
     prepared.release();
@@ -162,13 +173,16 @@ async function analyze(audio: Blob) {
     const tilawa = await getTilawa();
     const session = tilawa.startFreeRecitation();
     const locks = collectLocks(session);
+    const levels: number[] = []; // dBFS per second
     const durationSec = samples.length / sampleRate;
     const t0 = performance.now();
     try {
       // 1 s chunks, like a live mic. Await each one and yield now and then so the page stays responsive.
       let lastYield = performance.now();
       for (let i = 0; i < samples.length; i += sampleRate) {
-        await session.pushAudio(samples.subarray(i, i + sampleRate), sampleRate);
+        const chunk = samples.subarray(i, i + sampleRate);
+        levels.push(levelDb(chunk));
+        await session.pushAudio(chunk, sampleRate);
         if (performance.now() - lastYield > 100) {
           const done = Math.min(1, (i + sampleRate) / samples.length);
           working("Finding the ayahs…", done, `${clock(done * durationSec)} of ${clock(durationSec)}`);
@@ -182,7 +196,7 @@ async function analyze(audio: Blob) {
       session.dispose();
     }
     console.info(`[saff] ${durationSec.toFixed(1)} s of audio processed in ${((performance.now() - t0) / 1000).toFixed(1)} s`, locks);
-    render(summarize(locks).rakahs, durationSec);
+    render(summarize(locks, { levels }).rakahs, durationSec);
   } catch (e) {
     fail(`Couldn't analyze the prayer. ${(e as Error).message}`);
   }

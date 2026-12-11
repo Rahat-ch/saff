@@ -5,7 +5,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { MODEL_REGISTRY, REFERENCE, DEFAULTS, type EngineEvent, type ReferenceAssetV3 } from "@tilawa/core";
 import { createTilawa, type NativeModelStorage, type Tilawa } from "@tilawa/core/react-native";
 import type { Recognition } from "./api";
-import { summarize, type Lock } from "./summarize";
+import { levelDb, summarize, type Lock } from "./summarize";
 import { parseWavHeader, pcm16ToMono } from "./wav";
 
 const TIER = "lite" as const;
@@ -153,6 +153,7 @@ export function recognizeFile(uri: string, onProgress?: (fraction: number) => vo
       const chunkBytes = wav.sampleRate * frameBytes; // 1 s
       const session = tilawa.startFreeRecitation();
       const locks: Lock[] = [];
+      const levels: number[] = []; // dBFS per second, so the summary can tell recitation from silence
       session.subscribe((e: EngineEvent) => {
         if (e.type !== "position" || e.state !== "locked") return;
         const w = e.observed[0]?.word;
@@ -166,7 +167,9 @@ export function recognizeFile(uri: string, onProgress?: (fraction: number) => vo
           const bytes = await h.readBytes(Math.min(chunkBytes, wav.dataBytes - done));
           if (bytes.length === 0) break;
           done += bytes.length;
-          await session.pushAudio(pcm16ToMono(bytes, wav.channels), wav.sampleRate);
+          const samples = pcm16ToMono(bytes, wav.channels);
+          levels.push(levelDb(samples));
+          await session.pushAudio(samples, wav.sampleRate);
           if (Date.now() - lastYield > 120) {
             onProgress?.(done / wav.dataBytes);
             await yieldToUi(); // keep animations and touches running
@@ -180,7 +183,7 @@ export function recognizeFile(uri: string, onProgress?: (fraction: number) => vo
       }
       const durationSec = Math.round((wav.dataBytes / frameBytes / wav.sampleRate) * 10) / 10;
       console.info(`[saff] ${durationSec} s of audio recognized on device in ${((Date.now() - t0) / 1000).toFixed(1)} s, ${locks.length} locks`);
-      const summary = summarize(locks);
+      const summary = summarize(locks, { levels });
       return {
         durationSec,
         processingSec: Math.round((Date.now() - t0) / 100) / 10,

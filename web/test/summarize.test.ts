@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dedupe, summarize, type Lock } from "../src/summarize.ts";
+import { dedupe, levelDb, summarize, type Lock } from "../src/summarize.ts";
 
 // Locks from a compact spec: "1:1-7" adds one lock per ayah, "87:3,87:6" adds single locks; 10 s apart.
 function locks(...specs: string[]): Lock[] {
@@ -56,8 +56,8 @@ test("drops a lone hit even when locked several times in a row", () => {
   assert.deepEqual(shape(["1:1-7", "42:47-50", "36:12,36:12", "42:51-53"]), ["1:1-7 42:47-53"]);
 });
 
-test("keeps a single-ayah Fatiha run", () => {
-  assert.deepEqual(shape(["1:1-7", "18:1-7", "1:2", "100:1-11"]), ["1:1-7 18:1-7", "1:2-2 100:1-11"]);
+test("keeps a single-ayah Fatiha run, shown as the whole Fatiha", () => {
+  assert.deepEqual(shape(["1:1-7", "18:1-7", "1:2", "100:1-11"]), ["1:1-7 18:1-7", "1:1-7 100:1-11"]);
 });
 
 test("keeps a single-ayah run in a surah recited elsewhere (rak'ah 2 continues Ash-Shura)", () => {
@@ -105,16 +105,80 @@ const segs = (s: ReturnType<typeof summarize>) =>
 
 test("drops two ayahs of an unseen surah locked far apart (icf-1 tail after the prayer)", () => {
   const s = summarize(at("1:4@43 1:7@55 18:1@75 18:7@132 1:3@190 1:7@204 100:2@226 100:11@262 112:2@347 112:3@444"));
-  assert.deepEqual(segs(s), ["1:4-7 18:1-7", "1:3-7 100:2-11"]);
+  assert.deepEqual(segs(s), ["1:1-7 18:1-7", "1:1-7 100:2-11"]);
   assert.deepEqual(s.dropped.map((l) => `${l.surah}:${l.ayah}`), ["112:2", "112:3"]);
 });
 
 test("drops backward single hits of an unseen surah (icf-4 tail)", () => {
   const s = summarize(at("1:3@69 1:7@85 42:49@109 42:50@123 42:51@141 42:53@184 1:3@230 1:7@242 42:50@266 42:51@277 42:52@303 42:53@348 112:3@506 112:2@525"));
-  assert.deepEqual(segs(s), ["1:3-7 42:49-53", "1:3-7 42:50-53"]);
+  assert.deepEqual(segs(s), ["1:1-7 42:49-53", "1:1-7 42:50-53"]);
 });
 
 test("keeps a short surah whose ayahs come in quick succession", () => {
   const s = summarize(at("1:1@0 1:7@30 112:2@40 112:3@44 1:1@120 1:7@150 113:1@160 113:2@163 113:5@170"));
   assert.deepEqual(segs(s), ["1:1-7 112:2-3", "1:1-7 113:1-5"]);
+});
+
+// ---- Al-Fatiha whole, and surah openings tilawa locked late ----
+
+// Loudness per second: quiet (-55 dBFS) everywhere except the [from, to) stretches, which are voiced (-38).
+function levels(totalSec: number, ...voiced: [number, number][]): number[] {
+  return Array.from({ length: totalSec }, (_, t) => (voiced.some(([a, b]) => t >= a && t < b) ? -38 : -55));
+}
+
+test("Al-Fatiha is always shown whole", () => {
+  const s = summarize(at("1:4@45 1:7@55 20:2@81 20:3@85 20:4@90"));
+  assert.deepEqual(segs(s), ["1:1-7 20:2-4"]);
+});
+
+test("a surah locked at ayah 2 starts at 1 when someone was reciting just before (icf-3 Ta-Ha)", () => {
+  const s = summarize(at("1:4@45 1:7@55 20:2@81 20:3@85 20:4@90"), { levels: levels(300, [40, 56], [77, 300]) });
+  assert.deepEqual(segs(s), ["1:1-7 20:1-4"]);
+});
+
+test("not extended when the seconds before the first lock are silent", () => {
+  const s = summarize(at("1:4@45 1:7@55 20:2@81 20:3@85 20:4@90"), { levels: levels(300, [40, 56], [81, 300]) });
+  assert.deepEqual(segs(s), ["1:1-7 20:2-4"]);
+});
+
+test("not extended without loudness (the old behaviour)", () => {
+  assert.deepEqual(segs(summarize(at("1:7@55 87:3@80 87:4@84 87:5@88"))), ["1:1-7 87:3-5"]);
+});
+
+test("ayah 3 needs two voiced seconds in the lead-in", () => {
+  const lks = at("1:7@55 87:3@80 87:4@84 87:5@88");
+  assert.deepEqual(segs(summarize(lks, { levels: levels(210, [79, 210]) })), ["1:1-7 87:3-5"]);
+  assert.deepEqual(segs(summarize(lks, { levels: levels(210, [74, 210]) })), ["1:1-7 87:1-5"]);
+});
+
+test("an imam starting mid-surah is left alone (icf-2 Al Imran 189)", () => {
+  const s = summarize(at("1:3@60 1:7@75 3:189@90 3:190@100 3:191@110"), { levels: levels(160, [50, 160]) });
+  assert.deepEqual(segs(s), ["1:1-7 3:189-191"]);
+});
+
+test("the lead-in never reaches back into the previous passage", () => {
+  // Voiced right up to 20:2, but the Fatiha's last lock is at 79: only 80..81 is lead-in, and 80 is quiet.
+  const s = summarize(at("1:4@60 1:7@79 20:2@81 20:3@85 20:4@90"), { levels: levels(300, [50, 80], [81, 300]) });
+  assert.deepEqual(segs(s), ["1:1-7 20:2-4"]);
+});
+
+test("another surah just before a Fatiha locked late is misheard Fatiha (icf-3 112:2-3)", () => {
+  const s = summarize(at("1:4@45 1:7@55 20:2@81 20:3@85 20:4@90 112:2@302 112:3@303 1:4@308 1:7@319 87:2@340 87:3@343 87:4@346"));
+  assert.deepEqual(segs(s), ["1:1-7 20:2-4", "1:1-7 87:2-4"]);
+  assert.deepEqual(s.dropped.map((l) => `${l.surah}:${l.ayah}`), ["112:2", "112:3"]);
+});
+
+test("a misheard Fatiha joined to an earlier lone hit of the same surah: both go (icf-3 lite, 112:3 at 4:40)", () => {
+  const s = summarize(at("1:4@45 1:7@55 20:2@81 20:3@85 20:4@90 112:3@280 112:2@303 112:3@303.4 1:3@308 1:5@311 87:2@340 87:3@343 87:4@346"));
+  assert.deepEqual(segs(s), ["1:1-7 20:2-4", "1:1-7 87:2-4"]);
+});
+
+test("a surah ending well before the next Fatiha is kept", () => {
+  const s = summarize(at("1:1@0 1:7@30 112:1@50 112:4@60 1:4@120 1:7@130"));
+  assert.deepEqual(segs(s), ["1:1-7 112:1-4", "1:1-7"]);
+});
+
+test("levelDb", () => {
+  assert.equal(levelDb(new Float32Array(16000)), -120);
+  assert.ok(Math.abs(levelDb(new Float32Array(16000).fill(0.5)) - -6.02) < 0.01);
 });

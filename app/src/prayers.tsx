@@ -69,11 +69,12 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
 
   // A prayer still marked "recording" at launch was cut off when iOS closed the app. Recover and analyze it.
   useEffect(() => {
-    recoverInterrupted(listPrayers()).then((recovered) => {
-      for (const p of recovered) {
-        upsert(p);
-        if (p.status === "recorded") analyze(p);
-      }
+    // Then analyze every prayer still waiting: recorded but never analyzed (e.g. no model yet), or left
+    // "analyzing" when the app was closed mid-analysis. Nobody should have to tap to get their results.
+    recoverInterrupted(listPrayers()).then(async (recovered) => {
+      for (const p of recovered) upsert(p);
+      const waiting = listPrayers().filter((p) => (p.status === "recorded" || p.status === "analyzing") && audioFile(p).exists);
+      for (const p of waiting.reverse()) await analyze(p); // oldest first, one at a time
     });
   }, []);
 

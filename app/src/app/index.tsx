@@ -59,7 +59,7 @@ export default function Home() {
 
             <Animated.View entering={FadeIn.delay(200).duration(700)} style={styles.hero}>
               <StartButton recording={recorderState.isRecording} onPress={onStart} />
-              <Text style={styles.hint}>
+              <Text style={[styles.hint, { marginTop: 26 }]}>
                 {recorderState.isRecording ? "Listening now · tap to return" : "Tap as you join the row"}
               </Text>
             </Animated.View>

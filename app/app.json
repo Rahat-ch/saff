@@ -35,7 +35,8 @@
           "enableBackgroundPlayback": false
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      "@bacons/apple-targets"
     ],
     "scheme": "saff",
     "runtimeVersion": {

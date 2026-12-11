@@ -97,24 +97,29 @@ under background audio must be tested on device; keep writing the WAV in paralle
 SwiftPM product `Tilawa`, experimental) wrapped in a local Expo module (`npx create-expo-module --local`), exposing
 `recognize(wavPath) → events JSON`. More native work; only if step 2 is blocked after ~2 hours.
 
-### 3. Quran text and translation without a server — needs Rahat's decision
+### 3. Quran text and translation: a tiny Cloudflare Worker (decided)
 
-The Quran track **requires the Quran Foundation Content API**, and its docs say a mobile or browser app must not embed
-the `client_secret`. Options:
-- **(a) Tiny proxy just for text:** one serverless function (Cloudflare Worker / Vercel / Replit) holding the QF secret,
-  ~40 lines, port `server/src/quran.ts`. Recognition stays on device. Cleanest for judging.
-- **(b) Fetch at analysis time from quran.com's public API** (no secret). Works offline-ish with caching, but does not
-  satisfy the QF requirement.
-- **(c) Pre-fetch all text + Sahih International once from QF at build time and bundle it.** No runtime secret, works
-  fully offline at the mosque, but bundling QF content may conflict with QF's terms; check before choosing.
+Decided 2026-12-10: **recognition happens on device; only the Quran text comes from the network**, through a tiny
+cloud function. The Quran track requires the Quran Foundation Content API, and QF's docs say a mobile or browser app
+must not embed the `client_secret`, so the secret lives in the function.
 
-Until decided: keep `passage()` behind `app/src/api.ts` (rename to `quran.ts`) so the source swaps in one place, cache
-every passage to disk (`Paths.document/quran/<surah>.json`) so results open offline after the first view.
+- **Cloudflare Worker** in a new `worker/` folder (free tier, no server to run, global, secrets via
+  `wrangler secret put QF_CLIENT_ID` / `QF_CLIENT_SECRET`). Rahat needs to log in once: `npx wrangler login`.
+  If he prefers, the same code runs as a Vercel function or on Replit (BuildGood's partner).
+- One route: `GET /passage?surah=87&from=1&to=19` → the same JSON shape as today (`Passage` in `app/src/api.ts`).
+  Port `server/src/quran.ts` (OAuth2 `client_credentials`, scopes `content.quran.read content.translations.read`
+  with fallback to `content`, token cached until a minute before expiry, retry once on 401, quran.com public API
+  fallback when no credentials). Cache responses at the edge (`caches.default`, long TTL); open CORS for the web app.
+- Get production credentials from dev-console.quran.foundation (Rahat). Check translation id 20 is Sahih International on QF.
+- App and web: `passage()` calls the Worker URL (`EXPO_PUBLIC_QURAN_URL` / `VITE_QURAN_URL`). The app caches every
+  passage to disk (`Paths.document/quran/<surah>-<from>-<to>.json`) so results reopen offline. At the mosque with no
+  signal, recognition still works and the text fills in when the phone is back online; show the surah names and ayah
+  ranges (from `SURAH_NAMES`) meanwhile.
+- After the Worker works, delete `server/` (or keep only as reference until submission).
 
 ### 4. Remove the server dependency from the app
 
-Delete the recognize call and `API_URL` default from the app. Keep `server/` in the repo until step 3 is decided
-(it may become the text proxy), but nothing in the app should need it for recognition.
+Delete the recognize call and `API_URL` default from the app. Nothing in the app should call `server/` once step 2 and 3 are done.
 
 ### 5. Web app, fully client-side
 
@@ -146,6 +151,6 @@ deploy to GitHub Pages from the repo (no extra account needed). Judges need "a p
 
 ## Open decisions for Rahat
 
-1. Quran text source without a server (step 3: a, b or c).
+1. ~~Quran text source~~: decided, Cloudflare Worker (step 3). Rahat: `npx wrangler login` and QF production credentials.
 2. Sign into Xcode (personal Apple ID) and enroll in the Apple Developer Program.
 3. Whether an Islamic Center of Frisco recording can be the public web sample (mosque's OK).

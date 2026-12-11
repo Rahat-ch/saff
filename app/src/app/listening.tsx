@@ -10,7 +10,7 @@ import { clock, prayerName } from "../surahs";
 import { colors, fonts } from "../theme";
 import { BreathingRings, EASE_OUT, PressScale, meterToLevel } from "../ui";
 
-const MAX_MS = 45 * 60 * 1000; // safety cap
+const MAX_MS = 3 * 60 * 60 * 1000; // safety cap: 3 hours, long enough for tahajjud and taraweeh
 
 export default function Listening() {
   const insets = useSafeAreaInsets();

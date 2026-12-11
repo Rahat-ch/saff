@@ -54,6 +54,11 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
     try {
       const result = await recognize(audioFile(p.id).uri);
       await update({ ...analyzing, status: "done", result });
+      // Privacy: once the ayahs are identified, the prayer audio isn't needed. Keep only the results.
+      try {
+        const audio = audioFile(p.id);
+        if (audio.exists) audio.delete();
+      } catch {}
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e: any) {
       await update({ ...analyzing, status: "error", error: String(e?.message ?? e) });

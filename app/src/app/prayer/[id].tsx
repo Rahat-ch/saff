@@ -126,10 +126,17 @@ export default function PrayerDetail() {
         </Animated.View>
       )}
 
-      <Pressable onPress={() => Sharing.shareAsync(audioFile(prayer.id).uri)} style={styles.share} hitSlop={10}>
-        <SymbolView name="square.and.arrow.up" tintColor={colors.muted} size={15} />
-        <Text style={styles.shareText}>Share the recording</Text>
-      </Pressable>
+      {audioFile(prayer.id).exists ? (
+        <Pressable onPress={() => Sharing.shareAsync(audioFile(prayer.id).uri)} style={styles.share} hitSlop={10}>
+          <SymbolView name="square.and.arrow.up" tintColor={colors.muted} size={15} />
+          <Text style={styles.shareText}>Share the recording</Text>
+        </Pressable>
+      ) : (
+        <View style={styles.share}>
+          <SymbolView name="lock.shield" tintColor={colors.muted} size={15} />
+          <Text style={styles.shareText}>The recording was deleted once the ayahs were found.</Text>
+        </View>
+      )}
     </ScrollView>
   );
 }

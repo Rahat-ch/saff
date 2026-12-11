@@ -1,19 +1,20 @@
 {
-  "name": "web",
+  "name": "saff-web",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "vite",
-    "build": "tsc --noEmit && vite build"
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --test test/*.test.ts"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
   "type": "module",
   "devDependencies": {
     "typescript": "^7.0.2",
     "vite": "^8.4.2"
-  }
+  },
+  "dependencies": {
+    "@tilawa/core": "^2.4.0",
+    "onnxruntime-web": "^1.30.0"
+  },
+  "private": true
 }

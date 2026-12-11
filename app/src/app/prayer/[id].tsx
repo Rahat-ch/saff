@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Modal,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -363,6 +364,10 @@ type Rect = { x: number; y: number; width: number; height: number };
 
 const OPEN_SPRING = { damping: 22, stiffness: 210, mass: 0.9 };
 const CLOSE_MS = 300;
+const SWIPE_OUT_MS = 320;
+/** A downward drag past this many points, or a flick faster than this (points per ms), dismisses the panel. */
+const SWIPE_DISMISS_PX = 130;
+const SWIPE_DISMISS_VELOCITY = 0.9;
 
 /**
  * One reflection in full. The tapped card grows into a large panel over a dimmed page, and shrinks back into
@@ -389,29 +394,68 @@ function ReflectionSheet({
     height: win.height - insets.top - insets.bottom - 32,
   };
   const p = useSharedValue(0);
-  const [closing, setClosing] = useState(false);
+  /** How far the panel is dragged down, in points. */
+  const drag = useSharedValue(0);
+  const closing = useRef(false);
+  const atTop = useRef(true);
 
   useEffect(() => {
     p.value = withSpring(1, OPEN_SPRING);
   }, []);
 
+  /** Done, a tap outside, or the back gesture: the panel shrinks back into its card. */
   function close() {
-    if (closing) return;
-    setClosing(true);
+    if (closing.current) return;
+    closing.current = true;
     Haptics.selectionAsync();
     p.value = withTiming(0, { duration: CLOSE_MS, easing: EASE_OUT });
+    drag.value = withTiming(0, { duration: CLOSE_MS, easing: EASE_OUT });
     setTimeout(onClosed, CLOSE_MS);
   }
 
+  /** Swiped down far or fast enough: the panel carries on down off the screen as the page undims. */
+  function swipeAway(velocity: number) {
+    if (closing.current) return;
+    closing.current = true;
+    Haptics.selectionAsync();
+    const ms = Math.round(Math.max(160, Math.min(SWIPE_OUT_MS, (win.height / Math.max(velocity, 0.5)) * 0.6)));
+    drag.value = withTiming(win.height, { duration: ms, easing: EASE_OUT });
+    setTimeout(onClosed, ms);
+  }
+
+  // Drags down from the header, or from the text once it's scrolled to the top, move the panel; anything else
+  // scrolls the text as usual.
+  const pan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, g) => atTop.current && g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx) * 1.4,
+      onPanResponderMove: (_, g) => {
+        // Past the top it follows the finger; pulled up, it resists.
+        drag.value = g.dy > 0 ? g.dy : g.dy / 6;
+      },
+      onPanResponderRelease: (_, g) => {
+        if (g.dy > SWIPE_DISMISS_PX || g.vy > SWIPE_DISMISS_VELOCITY) swipeAway(g.vy);
+        else drag.value = withSpring(0, OPEN_SPRING);
+      },
+      onPanResponderTerminate: () => {
+        drag.value = withSpring(0, OPEN_SPRING);
+      },
+    }),
+  ).current;
+
   const backdrop = useAnimatedStyle(() => ({
-    opacity: interpolate(p.value, [0, 1], [0, 0.72], "clamp"),
+    opacity:
+      interpolate(p.value, [0, 1], [0, 0.72], "clamp") * interpolate(drag.value, [0, win.height * 0.6], [1, 0], "clamp"),
   }));
   const panel = useAnimatedStyle(() => ({
     left: interpolate(p.value, [0, 1], [from.x, to.x]),
     top: interpolate(p.value, [0, 1], [from.y, to.y]),
     width: interpolate(p.value, [0, 1], [from.width, to.width]),
     height: interpolate(p.value, [0, 1], [from.height, to.height]),
-    borderRadius: interpolate(p.value, [0, 1], [14, 26], "clamp"),
+    borderRadius: interpolate(p.value, [0, 1], [14, 26], "clamp") + interpolate(drag.value, [0, 200], [0, 8], "clamp"),
+    transform: [
+      { translateY: drag.value },
+      { scale: interpolate(drag.value, [0, win.height], [1, 0.9], "clamp") },
+    ],
   }));
   // The small card's look fades out quickly while the full reflection fades in behind it.
   const preview = useAnimatedStyle(() => ({
@@ -428,13 +472,14 @@ function ReflectionSheet({
       <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close">
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: "black" }, backdrop]} />
       </Pressable>
-      <Animated.View style={[styles.panel, panel]}>
+      <Animated.View style={[styles.panel, panel]} {...pan.panHandlers}>
         <Animated.View style={[StyleSheet.absoluteFill, { padding: 14 }, preview]} pointerEvents="none">
           <Text style={styles.reflectionText} numberOfLines={4}>
             {r.excerpt}
           </Text>
         </Animated.View>
         <Animated.View style={[{ width: to.width, height: to.height }, full]}>
+          <View style={styles.grabber} />
           <View style={styles.sheetBar}>
             <Text style={styles.sheetPassage}>
               {SURAH_NAMES[s.surah]} {rangeLabel(s.surah, s.fromAyah, s.toAyah)}
@@ -443,7 +488,13 @@ function ReflectionSheet({
               <Text style={styles.sheetDone}>Done</Text>
             </Pressable>
           </View>
-          <ScrollView contentContainerStyle={{ padding: 22, paddingBottom: 32 }}>
+          <ScrollView
+            contentContainerStyle={{ padding: 22, paddingBottom: 32 }}
+            scrollEventThrottle={16}
+            onScroll={(e) => {
+              atTop.current = e.nativeEvent.contentOffset.y <= 0;
+            }}
+          >
             <Text style={styles.sheetAuthor}>
               {r.author.name}
               {r.author.verified ? " ✓" : ""}
@@ -514,12 +565,13 @@ const styles = StyleSheet.create({
   likes: { flexDirection: "row", alignItems: "center", gap: 4 },
   communityCredit: { color: colors.muted, fontSize: 11.5, marginTop: 2 },
   panel: { position: "absolute", backgroundColor: colors.cardHi, overflow: "hidden" },
+  grabber: { alignSelf: "center", width: 38, height: 5, borderRadius: 3, backgroundColor: colors.line, marginTop: 8 },
   sheetBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 22,
-    paddingTop: 18,
+    paddingTop: 10,
     paddingBottom: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,

@@ -5,6 +5,7 @@ import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { serveStatic } from "@hono/node-server/serve-static";
 import { AudioDecodeError, loadModel, recognizeWav, TIER, toWav16k, withTempDir } from "./recognize.ts";
 import { PassageError, QuranSource, SAHIH_INTERNATIONAL } from "./quran.ts";
 import { summarize } from "./summarize.ts";
@@ -111,6 +112,12 @@ export function createApp(quran: QuranSource = QuranSource.fromEnv()) {
       return c.json({ error: "Passage lookup failed." }, 502);
     }
   });
+
+  // The web app (web/dist), served from the same origin so it can call /api without CORS.
+  // WEB_DIST is relative to the working directory.
+  const webDist = process.env.WEB_DIST ?? "../web/dist";
+  app.use("/*", serveStatic({ root: webDist }));
+  app.get("/*", serveStatic({ root: webDist, path: "index.html" }));
 
   return app;
 }

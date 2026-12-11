@@ -3,9 +3,11 @@
 //
 // GET /passage?surah=87&from=1&to=19      ->  Passage JSON (see src/quran.ts)
 // GET /reflections?surah=112&from=1&to=4  ->  public QuranReflect reflections on those ayahs (src/reflect.ts, read only)
+// GET /auth/start, /auth/callback; POST /auth/token, /auth/refresh, /share  ->  Quran ID sign-in and sharing (src/auth.ts)
 // GET /health                         ->  which source and translation are in use
 import { PassageError, QuranSource, type Passage } from "./quran.ts";
 import { ReflectError, ReflectSource } from "./reflect.ts";
+import { AuthError, QuranId } from "./auth.ts";
 
 export interface Env {
   QF_CLIENT_ID?: string;
@@ -15,11 +17,16 @@ export interface Env {
   QF_SCOPE?: string;
   /** Translation resource id. Pre-live only has 85 (M.A.S. Abdel Haleem); production also has 20 (Sahih International). */
   QF_TRANSLATION?: string;
+  /** Quran ID sign-in client (the same app's credentials; pre-live until its user scopes are approved). */
+  QF_AUTH_CLIENT_ID?: string;
+  QF_AUTH_CLIENT_SECRET?: string;
+  QF_AUTH_ENV?: string;
 }
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
   "Access-Control-Max-Age": "86400",
 };
 // Reflections change slowly: a few hours is fresh enough.
@@ -39,6 +46,42 @@ function reflectSource(env: Env): ReflectSource {
     reflect = { key, source: new ReflectSource({ clientId: env.QF_CLIENT_ID, clientSecret: env.QF_CLIENT_SECRET, env: env.QF_ENV }) };
   }
   return reflect.source;
+}
+
+function quranId(env: Env, url: URL): QuranId {
+  const clientId = env.QF_AUTH_CLIENT_ID || env.QF_CLIENT_ID;
+  const clientSecret = env.QF_AUTH_CLIENT_SECRET || env.QF_CLIENT_SECRET;
+  if (!clientId || !clientSecret) throw new AuthError(503, "sign-in isn't configured");
+  return new QuranId({ clientId, clientSecret, env: env.QF_AUTH_ENV ?? env.QF_ENV, origin: url.origin });
+}
+
+const redirect = (to: string) => new Response(null, { status: 302, headers: { Location: to, "Cache-Control": "no-store" } });
+
+async function readJson(req: Request): Promise<Record<string, unknown>> {
+  const j = await req.json().catch(() => null);
+  if (!j || typeof j !== "object") throw new AuthError(400, "expected a JSON body");
+  return j as Record<string, unknown>;
+}
+
+async function auth(req: Request, url: URL, env: Env): Promise<Response | null> {
+  const noStore = { "Cache-Control": "no-store" };
+  if (req.method === "GET" && url.pathname === "/auth/start") return redirect(quranId(env, url).authorizeUrl(url.searchParams));
+  if (req.method === "GET" && url.pathname === "/auth/callback") return redirect(quranId(env, url).appRedirect(url.searchParams));
+  if (req.method !== "POST") return null;
+  if (url.pathname === "/auth/token") {
+    const b = await readJson(req);
+    return json(await quranId(env, url).exchange(b.code, b.code_verifier), 200, noStore);
+  }
+  if (url.pathname === "/auth/refresh") {
+    const b = await readJson(req);
+    return json(await quranId(env, url).refresh(b.refreshToken), 200, noStore);
+  }
+  if (url.pathname === "/share") {
+    const token = req.headers.get("Authorization")?.match(/^Bearer (.+)$/)?.[1];
+    if (!token) throw new AuthError(401, "sign in first");
+    return json(await quranId(env, url).share(token, await readJson(req)), 200, noStore);
+  }
+  return null;
 }
 
 async function reflections(url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -109,9 +152,11 @@ async function passage(url: URL, env: Env): Promise<Response> {
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-    if (req.method !== "GET") return json({ error: "method not allowed" }, 405);
     const url = new URL(req.url);
     try {
+      const authed = await auth(req, url, env);
+      if (authed) return authed;
+      if (req.method !== "GET") return json({ error: "method not allowed" }, 405);
       if (url.pathname === "/health") {
         const { primary } = sources(env);
         return json({ ok: true, source: primary ? `quran-foundation-${primary.env}` : "quran.com-public", translation: int(env.QF_TRANSLATION ?? "") || 85 });
@@ -128,7 +173,7 @@ export default {
       if (res.headers.get("X-Saff-Source")?.startsWith("quran-foundation")) ctx.waitUntil(cache.put(key, res.clone()));
       return res;
     } catch (e) {
-      const status = e instanceof PassageError || e instanceof ReflectError ? e.status : 500;
+      const status = e instanceof PassageError || e instanceof ReflectError || e instanceof AuthError ? e.status : 500;
       return json({ error: (e as Error).message }, status);
     }
   },

@@ -18,7 +18,8 @@ import Animated, {
 import { usePrayers } from "../prayers";
 import { SETUP_BYTES, isReady, prepare } from "../recognizer";
 import type { Prayer } from "../store";
-import { SURAH_NAMES, prayerName } from "../surahs";
+import { prayerMenu } from "../prayerActions";
+import { SURAH_NAMES, prayerTitle } from "../surahs";
 import { colors, fonts } from "../theme";
 import { EASE_OUT, PressScale } from "../ui";
 
@@ -35,7 +36,7 @@ function summary(p: Prayer): string {
 
 export default function Home() {
   const insets = useSafeAreaInsets();
-  const { prayers, start, recorderState } = usePrayers();
+  const { prayers, start, recorderState, update, remove } = usePrayers();
 
   async function onStart() {
     if (recorderState.isRecording || (await start())) router.push("/listening");
@@ -100,7 +101,9 @@ export default function Home() {
               entering={FadeInDown.delay(250 + Math.min(index, 8) * 60).duration(500).easing(EASE_OUT)}
               layout={LinearTransition.duration(300)}
             >
-              <PressScale style={styles.row} onPress={() => router.push(`/prayer/${item.id}`)}>
+              <PressScale style={styles.row} onPress={() => router.push(`/prayer/${item.id}`)}
+                onLongPress={() => prayerMenu(item, { update, remove })}
+              >
                 <View style={styles.rowIcon}>
                   <SymbolView
                     name={item.status === "analyzing" ? "waveform" : item.status === "error" ? "exclamationmark.circle" : "book.closed"}
@@ -111,7 +114,7 @@ export default function Home() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.rowTitle}>
-                    {prayerName(d)}
+                    {prayerTitle(item)}
                     <Text style={styles.rowDate}>  {d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</Text>
                   </Text>
                   <Text style={styles.rowMeta} numberOfLines={1}>

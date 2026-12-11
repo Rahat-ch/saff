@@ -14,7 +14,7 @@ import {
   type RecorderState,
 } from "expo-audio";
 import { recognizeFile, prepare, isReady, warmUp } from "./recognizer";
-import { audioFile, beginRecording, finishRecording, listPrayers, recoverInterrupted, savePrayer, type Prayer } from "./store";
+import { audioFile, beginRecording, deletePrayer, finishRecording, listPrayers, recoverInterrupted, savePrayer, type Prayer } from "./store";
 
 // 16 kHz mono 16-bit WAV: what the recognizer wants, and still readable if the app is closed mid-recording
 // (AAC/m4a files are unreadable until the recorder finalizes them). About 1.9 MB per minute.
@@ -48,6 +48,8 @@ type Ctx = {
   /** Fraction (0..1) of each analyzing prayer's audio processed so far, by prayer id. */
   progress: Record<string, number>;
   update: (p: Prayer) => Promise<void>;
+  /** Deletes a prayer and its audio. Not while it is being recorded or analyzed. */
+  remove: (p: Prayer) => void;
 };
 
 const PrayersContext = createContext<Ctx | null>(null);
@@ -85,6 +87,12 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
   async function update(p: Prayer) {
     upsert(p);
     await savePrayer(p);
+  }
+
+  function remove(p: Prayer) {
+    if (p.status === "recording" || p.status === "analyzing") return;
+    deletePrayer(p);
+    setPrayers((list) => list.filter((x) => x.id !== p.id));
   }
 
   async function analyze(p: Prayer) {
@@ -176,7 +184,7 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <PrayersContext.Provider value={{ prayers, recorder, recorderState, startedAt, start, stop, analyze, progress, update }}>
+    <PrayersContext.Provider value={{ prayers, recorder, recorderState, startedAt, start, stop, analyze, progress, update, remove }}>
       {children}
     </PrayersContext.Provider>
   );

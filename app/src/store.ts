@@ -12,6 +12,7 @@ export type Prayer = {
   error?: string;
   result?: Recognition;
   reflection?: string;
+  name?: string; // chosen by the user (e.g. Tarawih); otherwise named from the time it started
   ext?: string; // audio extension, ".wav" for new prayers; older ones are ".m4a"
   tempUri?: string; // where the recorder is writing while status is "recording"
 };

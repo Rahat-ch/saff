@@ -10,6 +10,14 @@ export function prayerName(d: Date): string {
   return "Isha";
 }
 
+/** Names offered when renaming a prayer. */
+export const PRAYER_NAMES = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Jumu'ah", "Tarawih", "Qiyam", "Eid"];
+
+/** A prayer's title: the name the user chose, or one guessed from the time it started. */
+export function prayerTitle(p: { name?: string; startedAt: string }): string {
+  return p.name?.trim() || prayerName(new Date(p.startedAt));
+}
+
 export function rangeLabel(surah: number, from: number, to: number) {
   return from === to ? `${surah}:${from}` : `${surah}:${from}–${to}`;
 }

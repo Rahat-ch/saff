@@ -9,14 +9,15 @@ import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from "react-n
 import { passage, type Passage, type Segment } from "../../api";
 import { usePrayers } from "../../prayers";
 import { audioFile } from "../../store";
-import { SURAH_NAMES, clock, prayerName, rangeLabel } from "../../surahs";
+import { prayerMenu, renamePrayer } from "../../prayerActions";
+import { SURAH_NAMES, clock, prayerTitle, rangeLabel } from "../../surahs";
 import { colors, fonts } from "../../theme";
 import { EASE_OUT, PressScale, Skeleton } from "../../ui";
 
 export default function PrayerDetail() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { prayers, analyze, update, progress } = usePrayers();
+  const { prayers, analyze, update, remove, progress } = usePrayers();
   const prayer = prayers.find((p) => p.id === id);
   const [reflection, setReflection] = useState(prayer?.reflection ?? "");
   const scroll = useRef<ScrollViewInstance>(null);
@@ -31,6 +32,10 @@ export default function PrayerDetail() {
     await update({ ...prayer, reflection });
   }
 
+  function goBack() {
+    router.canGoBack() ? router.back() : router.replace("/");
+  }
+
   let cardIndex = 0;
 
   return (
@@ -42,14 +47,22 @@ export default function PrayerDetail() {
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive"
     >
-      <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} hitSlop={14} style={styles.back}>
-        <SymbolView name="chevron.left" tintColor={colors.accentLight} size={16} />
-        <Text style={styles.backText}>Prayers</Text>
-      </Pressable>
+      <View style={styles.topBar}>
+        <Pressable onPress={goBack} hitSlop={14} style={styles.back}>
+          <SymbolView name="chevron.left" tintColor={colors.accentLight} size={16} />
+          <Text style={styles.backText}>Prayers</Text>
+        </Pressable>
+        <Pressable onPress={() => prayerMenu(prayer, { update, remove }, goBack)} hitSlop={14} accessibilityLabel="More">
+          <SymbolView name="ellipsis.circle" tintColor={colors.accentLight} size={22} />
+        </Pressable>
+      </View>
 
-      <Animated.Text entering={FadeInDown.duration(500).easing(EASE_OUT)} style={styles.title}>
-        {prayerName(started)}
-      </Animated.Text>
+      <Animated.View entering={FadeInDown.duration(500).easing(EASE_OUT)}>
+        <Pressable onPress={() => renamePrayer(prayer, { update })} style={styles.titleRow} accessibilityHint="Rename this prayer">
+          <Text style={styles.title}>{prayerTitle(prayer)}</Text>
+          <SymbolView name="pencil" tintColor={colors.muted} size={16} style={{ marginTop: 14 }} />
+        </Pressable>
+      </Animated.View>
       <Animated.Text entering={FadeInDown.delay(60).duration(500).easing(EASE_OUT)} style={styles.meta}>
         {started.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })} ·{" "}
         {started.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} · {clock(prayer.durationSec)}
@@ -229,7 +242,9 @@ function SegmentCard({ segment: s }: { segment: Segment }) {
 }
 
 const styles = StyleSheet.create({
+  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   back: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 8, alignSelf: "flex-start" },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 10, alignSelf: "flex-start" },
   backText: { color: colors.accentLight, fontSize: 17 },
   title: { color: colors.cream, fontSize: 38, fontFamily: fonts.display, marginTop: 10 },
   meta: { color: colors.muted, fontSize: 14, marginTop: 2 },

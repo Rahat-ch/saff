@@ -1,7 +1,8 @@
 # App Store listing: Saff: Prayer Companion
 
-Everything to paste into App Store Connect (team: Rahat Chowdhury, WQML2ZS3F2). Screenshots are in this folder,
-1320×2868 (6.9" iPhone), in this order: 1-listening, 2-home, 3-prayer.
+Everything to paste into App Store Connect (team: Rahat Chowdhury, WQML2ZS3F2). Screenshots: `6.3/` (1206×2622, the
+size App Store Connect's iPhone slot asked for; uploaded) and 1320×2868 copies here, in order 1-listening, 2-home, 3-prayer.
+Submitted to App Review on 2026-12-11 as 1.0.1 (3), manual release.
 
 ## App Information
 
@@ -16,7 +17,7 @@ Everything to paste into App Store Connect (team: Rahat Chowdhury, WQML2ZS3F2). 
 
 ## Pricing and Availability
 
-Free, all countries.
+Free. All countries except China mainland (it needs an ICP filing and security/AIGC declarations Saff doesn't have).
 
 ## Version 1.0.1
 

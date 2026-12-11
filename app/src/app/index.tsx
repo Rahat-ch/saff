@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { FlatList, Linking, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -16,6 +16,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { usePrayers } from "../prayers";
+import { SETUP_BYTES, isReady, prepare } from "../recognizer";
 import type { Prayer } from "../store";
 import { SURAH_NAMES, prayerName } from "../surahs";
 import { colors, fonts } from "../theme";
@@ -62,6 +63,8 @@ export default function Home() {
                 {recorderState.isRecording ? "Listening now · tap to return" : "Tap as you join the row"}
               </Text>
             </Animated.View>
+
+            <SetupCard />
 
             {prayers.length > 0 && <Text style={styles.section}>Your prayers</Text>}
           </View>
@@ -123,6 +126,55 @@ export default function Home() {
   );
 }
 
+const mb = (n: number) => `${Math.round(n / 1e6)} MB`;
+
+/** First run: download the recognition model on Wi-Fi, so the mosque needs no network. Gone once it's ready. */
+function SetupCard() {
+  const [ready, setReady] = useState(isReady);
+  const [loaded, setLoaded] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  if (ready) return null;
+
+  async function get() {
+    setError(null);
+    setLoaded(0);
+    try {
+      await prepare((n) => setLoaded(n));
+      setReady(true);
+    } catch (e: any) {
+      setError(String(e?.message ?? e));
+      setLoaded(null);
+    }
+  }
+
+  const fraction = loaded === null ? 0 : loaded / SETUP_BYTES;
+  return (
+    <Animated.View entering={FadeInDown.delay(300).duration(500).easing(EASE_OUT)} style={styles.setup}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <SymbolView name="arrow.down.circle" tintColor={colors.accentLight} size={26} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.rowTitle}>Get Saff ready</Text>
+          <Text style={styles.rowMeta}>
+            {loaded === null
+              ? `Download the recognition model once (${mb(SETUP_BYTES)}), ideally on Wi-Fi. After that Saff works with no signal.`
+              : `Downloading… ${mb(loaded)} of ${mb(SETUP_BYTES)}`}
+          </Text>
+        </View>
+      </View>
+      {loaded !== null ? (
+        <View style={styles.bar}>
+          <View style={[styles.barFill, { width: `${Math.round(fraction * 100)}%` }]} />
+        </View>
+      ) : (
+        <PressScale style={styles.setupButton} onPress={get}>
+          <Text style={styles.setupButtonText}>{error ? "Try again" : `Download · ${mb(SETUP_BYTES)}`}</Text>
+        </PressScale>
+      )}
+      {error && <Text style={[styles.rowMeta, { color: colors.gold }]}>{error}</Text>}
+    </Animated.View>
+  );
+}
+
 function StartButton({ recording, onPress }: { recording: boolean; onPress: () => void }) {
   // A slow glow behind the button, so it feels alive without being busy.
   const t = useSharedValue(0);
@@ -178,6 +230,11 @@ const styles = StyleSheet.create({
   rowTitle: { color: colors.cream, fontSize: 17, fontWeight: "600" },
   rowDate: { color: colors.muted, fontSize: 14, fontWeight: "400" },
   rowMeta: { color: colors.muted, fontSize: 14, marginTop: 2 },
+  setup: { backgroundColor: colors.card, borderRadius: 18, padding: 16, gap: 14, marginBottom: 28 },
+  setupButton: { backgroundColor: colors.accent, paddingVertical: 11, paddingHorizontal: 20, borderRadius: 999, alignSelf: "flex-start" },
+  setupButtonText: { color: "white", fontWeight: "600", fontSize: 15 },
+  bar: { height: 6, borderRadius: 3, backgroundColor: colors.cardHi, overflow: "hidden" },
+  barFill: { height: 6, borderRadius: 3, backgroundColor: colors.accentLight },
   credits: { color: colors.muted, fontSize: 12, lineHeight: 18, textAlign: "center", marginTop: 36, opacity: 0.8 },
   creditsLink: { color: colors.accentLight },
 });

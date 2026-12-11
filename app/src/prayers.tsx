@@ -13,7 +13,7 @@ import {
   type AudioRecorder,
   type RecorderState,
 } from "expo-audio";
-import { recognize } from "./api";
+import { recognizeFile, prepare, isReady, warmUp } from "./recognizer";
 import { audioFile, beginRecording, finishRecording, listPrayers, recoverInterrupted, savePrayer, type Prayer } from "./store";
 
 // 16 kHz mono 16-bit WAV: what the recognizer wants, and still readable if the app is closed mid-recording
@@ -45,6 +45,8 @@ type Ctx = {
   start: () => Promise<boolean>;
   stop: () => Promise<Prayer | null>;
   analyze: (p: Prayer) => Promise<void>;
+  /** Fraction (0..1) of each analyzing prayer's audio processed so far, by prayer id. */
+  progress: Record<string, number>;
   update: (p: Prayer) => Promise<void>;
 };
 
@@ -61,6 +63,7 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
   const recorderState = useAudioRecorderState(recorder, 100);
   const [prayers, setPrayers] = useState<Prayer[]>(() => listPrayers());
   const [startedAt, setStartedAt] = useState<Date | null>(null);
+  const [progress, setProgress] = useState<Record<string, number>>({});
   const busy = useRef(false);
   const current = useRef<Prayer | null>(null);
 
@@ -86,8 +89,19 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
   async function analyze(p: Prayer) {
     const analyzing: Prayer = { ...p, status: "analyzing", error: undefined };
     await update(analyzing);
+    const report = (f: number) => setProgress((m) => ({ ...m, [p.id]: f }));
     try {
-      const result = await recognize(audioFile(p).uri);
+      if (!isReady()) {
+        try {
+          await prepare();
+        } catch (e: any) {
+          throw new Error(
+            `Saff needs to download its recognition model once (34 MB). Connect to the internet and try again. (${e?.message ?? e})`,
+          );
+        }
+      }
+      report(0);
+      const result = await recognizeFile(audioFile(p).uri, report);
       await update({ ...analyzing, status: "done", result });
       // Privacy: once the ayahs are identified, the prayer audio isn't needed. Keep only the results.
       try {
@@ -98,6 +112,8 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
     } catch (e: any) {
       await update({ ...analyzing, status: "error", error: String(e?.message ?? e) });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    } finally {
+      setProgress(({ [p.id]: _, ...rest }) => rest);
     }
   }
 
@@ -127,6 +143,7 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
         upsert(current.current);
       }
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      warmUp(); // load the model while the prayer goes on, so results come sooner after the salam
       return true;
     } catch (e: any) {
       Alert.alert("Couldn't start listening", String(e?.message ?? e));
@@ -158,7 +175,7 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <PrayersContext.Provider value={{ prayers, recorder, recorderState, startedAt, start, stop, analyze, update }}>
+    <PrayersContext.Provider value={{ prayers, recorder, recorderState, startedAt, start, stop, analyze, progress, update }}>
       {children}
     </PrayersContext.Provider>
   );

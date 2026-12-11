@@ -1,6 +1,8 @@
-import { File } from "expo-file-system";
+import { Directory, File, Paths } from "expo-file-system";
 
-export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://192.168.1.91:8787";
+// Quran text only, from Saff's Cloudflare Worker (worker/), which calls the Quran Foundation API.
+// Recognition runs on the phone (src/recognizer.ts).
+export const QURAN_URL = process.env.EXPO_PUBLIC_QURAN_URL ?? "https://saff-quran.rahat-19b.workers.dev";
 
 export type Segment = {
   surah: number;
@@ -13,6 +15,8 @@ export type Segment = {
 
 export type Recognition = {
   durationSec: number;
+  /** Seconds the phone took to recognize the recording (absent on results from the old server). */
+  processingSec?: number;
   model: { id: string; tier: string };
   rakahs: { index: number; segments: Segment[] }[];
   ayahs: { surah: number; ayah: number; timeSec: number }[];
@@ -30,25 +34,38 @@ export type Passage = {
   verses: { ayah: number; key: string; textUthmani: string; translation: string }[];
 };
 
-export async function recognize(audioUri: string): Promise<Recognition> {
-  const res = await fetch(`${API_URL}/api/recognize`, {
-    method: "POST",
-    headers: { "Content-Type": "audio/mp4" },
-    body: new File(audioUri),
-  });
-  if (!res.ok) throw new Error(`Recognition failed (${res.status})`);
-  return res.json();
+const passageCache = new Map<string, Promise<Passage>>();
+const quranDir = new Directory(Paths.document, "quran");
+
+// Every passage is kept on disk, so a prayer's results reopen with no signal (e.g. at the mosque).
+function cached(surah: number, from: number, to: number) {
+  return new File(quranDir, `${surah}-${from}-${to}.json`);
 }
 
-const passageCache = new Map<string, Promise<Passage>>();
+async function load(surah: number, from: number, to: number): Promise<Passage> {
+  const file = cached(surah, from, to);
+  if (file.exists) {
+    try {
+      return JSON.parse(await file.text());
+    } catch {}
+  }
+  const r = await fetch(`${QURAN_URL}/passage?surah=${surah}&from=${from}&to=${to}`);
+  if (!r.ok) throw new Error(`Couldn't load the text (${r.status})`);
+  const p: Passage = await r.json();
+  try {
+    if (!quranDir.exists) quranDir.create({ intermediates: true });
+    if (!file.exists) file.create();
+    file.write(JSON.stringify(p));
+  } catch {}
+  return p;
+}
 
 export function passage(surah: number, from: number, to: number): Promise<Passage> {
   const key = `${surah}:${from}-${to}`;
   let p = passageCache.get(key);
   if (!p) {
-    p = fetch(`${API_URL}/api/passage?surah=${surah}&from=${from}&to=${to}`).then((r) => {
-      if (!r.ok) throw new Error(`Couldn't load ${key} (${r.status})`);
-      return r.json();
+    p = load(surah, from, to).catch(() => {
+      throw new Error("The text will appear when you're back online.");
     });
     p.catch(() => passageCache.delete(key));
     passageCache.set(key, p);

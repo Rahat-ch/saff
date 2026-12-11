@@ -13,12 +13,10 @@ import { SURAH_NAMES, clock, prayerName, rangeLabel } from "../../surahs";
 import { colors, fonts } from "../../theme";
 import { EASE_OUT, PressScale, Skeleton } from "../../ui";
 
-const ANALYZING_STEPS = ["Listening back to the recitation…", "Matching it to the Quran…", "Finding each ayah…"];
-
 export default function PrayerDetail() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { prayers, analyze, update } = usePrayers();
+  const { prayers, analyze, update, progress } = usePrayers();
   const prayer = prayers.find((p) => p.id === id);
   const [reflection, setReflection] = useState(prayer?.reflection ?? "");
 
@@ -53,7 +51,7 @@ export default function PrayerDetail() {
         {started.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} · {clock(prayer.durationSec)}
       </Animated.Text>
 
-      {prayer.status === "analyzing" && <Analyzing />}
+      {prayer.status === "analyzing" && <Analyzing fraction={progress[prayer.id]} durationSec={prayer.durationSec} />}
 
       {prayer.status === "error" && (
         <Animated.View entering={FadeIn} style={styles.notice}>
@@ -141,18 +139,20 @@ export default function PrayerDetail() {
   );
 }
 
-function Analyzing() {
-  const [step, setStep] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => setStep((s) => (s + 1) % ANALYZING_STEPS.length), 2200);
-    return () => clearInterval(t);
-  }, []);
+/** Recognition runs on the phone: a real progress bar through the recording. */
+function Analyzing({ fraction, durationSec }: { fraction?: number; durationSec: number }) {
+  const started = fraction !== undefined;
+  const f = fraction ?? 0;
   return (
     <Animated.View entering={FadeIn} exiting={FadeOut} style={styles.analyzing}>
       <SymbolView name="waveform" tintColor={colors.accentLight} size={34} animationSpec={{ effect: { type: "pulse" }, repeating: true }} />
-      <Animated.Text key={step} entering={FadeInDown.duration(400).easing(EASE_OUT)} exiting={FadeOut.duration(200)} style={styles.noticeText}>
-        {ANALYZING_STEPS[step]}
-      </Animated.Text>
+      <Text style={styles.noticeText}>{started ? "Finding each ayah…" : "Getting ready…"}</Text>
+      <View style={styles.bar}>
+        <View style={[styles.barFill, { width: `${Math.round(f * 100)}%` }]} />
+      </View>
+      <Text style={styles.cardMeta}>
+        {started && durationSec > 0 ? `${clock(f * durationSec)} of ${clock(durationSec)} · on this phone` : "On this phone, no internet needed"}
+      </Text>
       <View style={{ width: "100%", gap: 12, marginTop: 16 }}>
         <Skeleton width="45%" height={18} />
         <Skeleton width="90%" />
@@ -226,6 +226,8 @@ const styles = StyleSheet.create({
   title: { color: colors.cream, fontSize: 38, fontFamily: fonts.display, marginTop: 10 },
   meta: { color: colors.muted, fontSize: 14, marginTop: 2 },
   analyzing: { alignItems: "center", gap: 12, marginTop: 40, backgroundColor: colors.card, borderRadius: 20, padding: 24 },
+  bar: { alignSelf: "stretch", height: 6, borderRadius: 3, backgroundColor: colors.cardHi, overflow: "hidden" },
+  barFill: { height: 6, borderRadius: 3, backgroundColor: colors.accentLight },
   notice: { alignItems: "flex-start", gap: 10, marginTop: 24, backgroundColor: colors.card, borderRadius: 16, padding: 18 },
   noticeText: { color: colors.cream, fontSize: 16 },
   empty: { color: colors.muted, fontSize: 15, marginTop: 24, lineHeight: 22 },

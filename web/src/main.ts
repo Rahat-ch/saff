@@ -1,12 +1,9 @@
-// Saff web: record (or upload) a congregational prayer, then show what the imam recited.
-const API = (import.meta.env.VITE_API_URL as string | undefined) ?? "";
-
-type Segment = { surah: number; fromAyah: number; toAyah: number; startSec: number; endSec: number; isFatiha: boolean };
-type Recognition = { durationSec: number; rakahs: { index: number; segments: Segment[] }[] };
-type Passage = {
-  surah: { number: number; nameSimple: string; nameArabic: string; translatedName: string };
-  verses: { ayah: number; key: string; textUthmani: string; translation: string }[];
-};
+// Saff web: listen to (or upload) a congregational prayer, then show what the imam recited.
+// Recognition runs in the browser with tilawa; nothing is uploaded. Static files only.
+import { createTilawa, prepareMicrophone, type Tilawa } from "@tilawa/core/web";
+import type { EngineEvent, TilawaSession } from "@tilawa/core";
+import { summarize, type Lock, type Rakah } from "./summarize.ts";
+import { passage, surah } from "./quran.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const panels = ["start", "recording", "working", "results"] as const;
@@ -19,102 +16,196 @@ const clock = (sec: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const yieldToUi = () => new Promise<void>((r) => setTimeout(r, 0));
+const mb = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
 
-// ---- recording ----
-let recorder: MediaRecorder | null = null;
-let chunks: Blob[] = [];
+/** The working panel: a message, and an optional progress bar (0..1) with a detail line. */
+function working(text: string, fraction?: number, detail = "") {
+  show("working");
+  $("working-text").textContent = text;
+  const bar = $<HTMLProgressElement>("progress");
+  bar.hidden = fraction === undefined;
+  if (fraction !== undefined) bar.value = fraction;
+  $("working-detail").textContent = detail;
+}
+
+// ---- model ----
+let loading: Promise<Tilawa> | undefined;
+
+/** Loads tilawa once (downloading the model into the Cache API the first time), showing progress. */
+function getTilawa(): Promise<Tilawa> {
+  if (!loading) {
+    working("Getting the recognition model ready…", 0);
+    loading = createTilawa({
+      // "auto" picks the 25 MB lite model on phones and the 68 MB full model elsewhere.
+      tier: "auto",
+      // Anonymous usage counts are on by default in tilawa; Saff keeps them off, like the server did.
+      telemetry: false,
+      onProgress: (p) => {
+        if (p.fromCache) return working("Loading the recognition model…", p.fraction);
+        const what = p.stage === "model" ? "Downloading the recognition model, about 25–68 MB, once" : "Downloading the Quran reference, once";
+        working(`${what}…`, p.fraction, p.total > 1e6 ? `${mb(p.loaded)} of ${mb(p.total)}` : "");
+      },
+    }).catch((e) => {
+      loading = undefined;
+      throw e;
+    });
+  }
+  return loading;
+}
+
+/** Collects the ayahs tilawa locks onto during a session, in time order. */
+function collectLocks(session: TilawaSession, onLock?: (l: Lock) => void): Lock[] {
+  const locks: Lock[] = [];
+  session.subscribe((e: EngineEvent) => {
+    if (e.type !== "position" || e.state !== "locked") return;
+    const w = e.observed[0]?.word;
+    if (!w) return;
+    const lock = { surah: w.surah, ayah: w.ayah, timeSec: Math.round(e.timeMs) / 1000 };
+    locks.push(lock);
+    onLock?.(lock);
+  });
+  return locks;
+}
+
+// ---- live: Start prayer → Prayer finished ----
+let stopLive: (() => Promise<void>) | null = null;
 let timer = 0;
 
 $("record").onclick = async () => {
-  let stream: MediaStream;
+  // Ask for the mic inside the tap (iOS Safari), before any await such as the first model download.
+  const prepared = prepareMicrophone();
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    const tilawa = await getTilawa();
+    const session = tilawa.startFreeRecitation();
+    let lastKey = "";
+    const locks = collectLocks(session, (l) => {
+      const key = `${l.surah}:${l.ayah}`;
+      if (key === lastKey) return;
+      lastKey = key;
+      $("live").textContent = `Hearing ${key}`;
+      surah(l.surah).then(
+        (s) => lastKey === key && ($("live").textContent = `Hearing ${s.nameSimple} ${key}`),
+        () => {},
+      );
     });
-  } catch {
-    alert("Saff needs the microphone to hear the recitation.");
-    return;
+    const mic = await tilawa.listen(session, { prepared });
+    $("timer").textContent = "0:00";
+    $("live").textContent = "";
+    timer = window.setInterval(() => ($("timer").textContent = clock(session.now() / 1000)), 500);
+    show("recording");
+    stopLive = async () => {
+      clearInterval(timer);
+      working("Finishing up…");
+      await mic.stop();
+      const durationSec = session.now() / 1000;
+      session.dispose();
+      render(summarize(locks).rakahs, durationSec);
+    };
+  } catch (e) {
+    prepared.release();
+    const reason = (e as { reason?: string }).reason;
+    if (reason === "denied" || reason === "unavailable") return fail("Saff needs the microphone to hear the recitation.");
+    if (reason === "insecure-context") return fail("The microphone only works over https.");
+    fail(`Couldn't start listening. ${(e as Error).message}`);
   }
-  chunks = [];
-  recorder = new MediaRecorder(stream);
-  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-  recorder.onstop = () => {
-    stream.getTracks().forEach((t) => t.stop());
-    analyze(new Blob(chunks, { type: recorder?.mimeType || "audio/webm" }));
-  };
-  recorder.start(1000);
-  const t0 = Date.now();
-  $("timer").textContent = "0:00";
-  timer = window.setInterval(() => ($("timer").textContent = clock((Date.now() - t0) / 1000)), 500);
-  show("recording");
 };
 
 $("stop").onclick = () => {
-  clearInterval(timer);
-  recorder?.stop();
+  const stop = stopLive;
+  stopLive = null;
+  stop?.().catch((e) => fail(`Couldn't analyze the prayer. ${(e as Error).message}`));
 };
 
+// ---- a recording: upload or sample ----
 $<HTMLInputElement>("file").onchange = (e) => {
-  const f = (e.target as HTMLInputElement).files?.[0];
+  const input = e.target as HTMLInputElement;
+  const f = input.files?.[0];
+  input.value = "";
   if (f) analyze(f);
 };
 
+const SAMPLE = "sample.m4a"; // relative to the page; gitignored, so it may not be deployed.
+fetch(SAMPLE, { method: "HEAD" }).then(
+  (r) => ($("sample").hidden = !r.ok || (r.headers.get("content-type") ?? "").includes("text/html")),
+  () => {},
+);
 $("sample").onclick = async () => {
-  show("working");
-  $("working-text").textContent = "Loading the sample prayer…";
-  const res = await fetch("/sample.m4a");
-  if (!res.ok) return fail("The sample prayer isn't available right now.");
+  working("Loading the sample prayer…");
+  const res = await fetch(SAMPLE).catch(() => null);
+  if (!res?.ok) return fail("The sample prayer isn't available right now.");
   analyze(await res.blob());
 };
 
-// ---- analysis ----
+/** Decodes any audio the browser can play to mono samples. Resamples to 16 kHz, the rate tilawa listens at. */
+async function decode(audio: Blob): Promise<{ samples: Float32Array; sampleRate: number }> {
+  const ctx = new OfflineAudioContext(1, 1, 16000);
+  const buf = await ctx.decodeAudioData(await audio.arrayBuffer());
+  const samples = new Float32Array(buf.length);
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const ch = buf.getChannelData(c);
+    for (let i = 0; i < ch.length; i++) samples[i]! += ch[i]! / buf.numberOfChannels;
+  }
+  return { samples, sampleRate: buf.sampleRate };
+}
+
 async function analyze(audio: Blob) {
-  show("working");
-  $("working-text").textContent = "Finding the ayahs…";
   try {
-    const res = await fetch(`${API}/api/recognize`, {
-      method: "POST",
-      headers: { "Content-Type": audio.type || "application/octet-stream" },
-      body: audio,
-    });
-    if (!res.ok) throw new Error(`The server said ${res.status}.`);
-    render((await res.json()) as Recognition);
+    working("Reading the recording…");
+    let decoded;
+    try {
+      decoded = await decode(audio);
+    } catch {
+      throw new Error("This browser can't read that audio file. Try an m4a, mp3 or wav recording.");
+    }
+    const { samples, sampleRate } = decoded;
+    const tilawa = await getTilawa();
+    const session = tilawa.startFreeRecitation();
+    const locks = collectLocks(session);
+    const durationSec = samples.length / sampleRate;
+    const t0 = performance.now();
+    try {
+      // 1 s chunks, like a live mic. Await each one and yield now and then so the page stays responsive.
+      let lastYield = performance.now();
+      for (let i = 0; i < samples.length; i += sampleRate) {
+        await session.pushAudio(samples.subarray(i, i + sampleRate), sampleRate);
+        if (performance.now() - lastYield > 100) {
+          const done = Math.min(1, (i + sampleRate) / samples.length);
+          working("Finding the ayahs…", done, `${clock(done * durationSec)} of ${clock(durationSec)}`);
+          await yieldToUi();
+          lastYield = performance.now();
+        }
+      }
+      working("Finding the ayahs…", 1, `${clock(durationSec)} of ${clock(durationSec)}`);
+      await session.end();
+    } finally {
+      session.dispose();
+    }
+    console.info(`[saff] ${durationSec.toFixed(1)} s of audio processed in ${((performance.now() - t0) / 1000).toFixed(1)} s`, locks);
+    render(summarize(locks).rakahs, durationSec);
   } catch (e) {
     fail(`Couldn't analyze the prayer. ${(e as Error).message}`);
   }
 }
 
+// ---- results ----
 function fail(msg: string) {
   show("results");
   $("results").innerHTML = `<p class="error">${esc(msg)}</p><div class="again"><button class="secondary" id="again">Start over</button></div>`;
   $("again").onclick = () => show("start");
 }
 
-const passageCache = new Map<string, Promise<Passage>>();
-function passage(s: Segment): Promise<Passage> {
-  const key = `${s.surah}:${s.fromAyah}-${s.toAyah}`;
-  if (!passageCache.has(key))
-    passageCache.set(
-      key,
-      fetch(`${API}/api/passage?surah=${s.surah}&from=${s.fromAyah}&to=${s.toAyah}`).then((r) => {
-        if (!r.ok) throw new Error(`Couldn't load ${key}`);
-        return r.json();
-      }),
-    );
-  return passageCache.get(key)!;
-}
-
-function render(r: Recognition) {
+function render(rakahs: Rakah[], durationSec: number) {
   show("results");
-  const recited = r.rakahs.flatMap((x) => x.segments.filter((s) => !s.isFatiha));
+  const recited = rakahs.flatMap((x) => x.segments.filter((s) => !s.isFatiha));
   const el = $("results");
   el.innerHTML = `
     <div class="summary">
       <h2>What the imam recited</h2>
-      <p class="meta">${clock(r.durationSec)} of prayer · ${r.rakahs.length} rak'ah${r.rakahs.length === 1 ? "" : "s"} heard</p>
+      <p class="meta">${clock(durationSec)} of prayer · ${rakahs.length} rak'ah${rakahs.length === 1 ? "" : "s"} heard</p>
       ${recited.length ? "" : `<p class="meta">Only Al-Fatiha was recognized. Dhuhr and Asr, and the last rak'ahs of Maghrib and Isha, are recited silently.</p>`}
     </div>`;
-  for (const rk of r.rakahs) {
+  for (const rk of rakahs) {
     const box = document.createElement("div");
     box.className = "rakah";
     box.innerHTML = `<div class="rakah-label">Rak'ah ${rk.index}</div>`;
@@ -123,19 +214,20 @@ function render(r: Recognition) {
         box.insertAdjacentHTML("beforeend", `<p class="fatiha">Al-Fatiha · ${clock(s.startSec)}</p>`);
         continue;
       }
+      const range = `${s.surah}:${s.fromAyah}${s.toAyah !== s.fromAyah ? "–" + s.toAyah : ""}`;
       const card = document.createElement("div");
       card.className = "card";
       card.innerHTML = `<div class="card-head"><div class="names"><p class="surah">Surah ${s.surah}</p>
-        <p class="meta">${s.surah}:${s.fromAyah}${s.toAyah !== s.fromAyah ? "–" + s.toAyah : ""} · ${clock(s.startSec)}</p></div></div>
+        <p class="meta">${range} · ${clock(s.startSec)}</p></div></div>
         <div class="spinner"></div>`;
       box.appendChild(card);
-      passage(s).then(
+      passage(s.surah, s.fromAyah, s.toAyah).then(
         (p) => {
           card.innerHTML = `
             <div class="card-head">
               <div class="names">
                 <p class="surah">${esc(p.surah.nameSimple)}</p>
-                <p class="meta">${esc(p.surah.translatedName)} · ${s.surah}:${s.fromAyah}${s.toAyah !== s.fromAyah ? "–" + s.toAyah : ""} · ${clock(s.startSec)}</p>
+                <p class="meta">${esc(p.surah.translatedName)} · ${range} · ${clock(s.startSec)}</p>
               </div>
               <span class="surah-ar">${esc(p.surah.nameArabic)}</span>
             </div>

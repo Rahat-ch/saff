@@ -63,3 +63,12 @@ textarea {
 footer { color: var(--muted); font-size: 13px; margin-top: 48px; text-align: center; }
 footer a { color: var(--muted); }
 .error { color: #e0a090; }
+.bar {
+  width: 100%; max-width: 360px; height: 8px; margin: 4px auto 0; display: block; border: 0; border-radius: 999px;
+  background: var(--line); overflow: hidden; appearance: none;
+}
+.bar::-webkit-progress-bar { background: var(--line); border-radius: 999px; }
+.bar::-webkit-progress-value { background: var(--accent-light); border-radius: 999px; }
+.bar::-moz-progress-bar { background: var(--accent-light); border-radius: 999px; }
+.working-detail { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+.live { color: var(--accent-light); min-height: 24px; margin: -8px 0 20px; }

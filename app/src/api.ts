@@ -83,6 +83,8 @@ export type Reflection = {
   author: { name: string; username: string; verified: boolean; avatar: string | null };
   kind: string;
   excerpt: string;
+  /** The whole post; absent from copies saved before the reflection sheet. */
+  body?: string;
   truncated: boolean;
   likes: number;
   comments: number;

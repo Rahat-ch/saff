@@ -45,7 +45,8 @@ async function reflections(url: URL, env: Env, ctx: ExecutionContext): Promise<R
   const surah = int(url.searchParams.get("surah"));
   const from = int(url.searchParams.get("from"));
   const to = int(url.searchParams.get("to"));
-  const key = new Request(`${url.origin}/reflections?surah=${surah}&from=${from}&to=${to}`);
+  // v2: replies carry each post's full text.
+  const key = new Request(`${url.origin}/reflections?v=2&surah=${surah}&from=${from}&to=${to}`);
   const cache = (caches as unknown as { default: Cache }).default;
   const hit = await cache.match(key);
   if (hit) return hit;

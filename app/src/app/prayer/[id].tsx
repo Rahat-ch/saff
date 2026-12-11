@@ -1,12 +1,33 @@
 import { useEffect, useRef, useState } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from "react-native";
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+  type HostInstance,
+  type ScrollViewInstance,
+} from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import * as Sharing from "expo-sharing";
 import { SymbolView } from "expo-symbols";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from "react-native-reanimated";
-import { passage, reflections, type Passage, type Reflections, type Segment } from "../../api";
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  FadeOut,
+  LinearTransition,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
+import { passage, reflections, type Passage, type Reflection, type Reflections, type Segment } from "../../api";
 import { usePrayers } from "../../prayers";
 import { audioFile } from "../../store";
 import { prayerMenu, renamePrayer } from "../../prayerActions";
@@ -253,6 +274,11 @@ function SegmentCard({ segment: s }: { segment: Segment }) {
  */
 function CommunityReflections({ segment: s }: { segment: Segment }) {
   const [data, setData] = useState<Reflections | null>(null);
+  const [shown, setShown] = useState<{
+    reflection: Reflection;
+    from: Rect;
+  } | null>(null);
+  const cards = useRef(new Map<string, HostInstance>());
 
   useEffect(() => {
     reflections(s.surah, s.fromAyah, s.toAyah).then(setData, () => setData(null));
@@ -268,35 +294,161 @@ function CommunityReflections({ segment: s }: { segment: Segment }) {
         </Text>
       </View>
       {data.reflections.map((r) => (
-        <PressScale
+        <View
           key={r.id}
-          scale={0.985}
-          style={styles.reflection}
-          onPress={() => {
-            Haptics.selectionAsync();
-            Linking.openURL(r.url);
+          collapsable={false}
+          ref={(v) => {
+            if (v) cards.current.set(r.id, v);
+            else cards.current.delete(r.id);
           }}
-          accessibilityHint="Opens the full reflection on QuranReflect"
+          style={{ opacity: shown?.reflection.id === r.id ? 0 : 1 }}
         >
+          <PressScale
+            scale={0.985}
+            style={styles.reflection}
+            onPress={() => {
+              Haptics.selectionAsync();
+              cards.current
+                .get(r.id)
+                ?.measureInWindow((x, y, width, height) => setShown({ reflection: r, from: { x, y, width, height } }));
+            }}
+            accessibilityHint="Shows the whole reflection"
+          >
+            <Text style={styles.reflectionText} numberOfLines={4}>
+              {r.excerpt}
+            </Text>
+            <View style={styles.reflectionMeta}>
+              <Text style={styles.reflectionAuthor} numberOfLines={1}>
+                {r.author.name}
+                {r.author.verified ? " ✓" : ""} · {r.kind}
+              </Text>
+              {r.likes > 0 && (
+                <View style={styles.likes}>
+                  <SymbolView name="heart" tintColor={colors.muted} size={12} />
+                  <Text style={styles.reflectionAuthor}>{r.likes}</Text>
+                </View>
+              )}
+            </View>
+          </PressScale>
+        </View>
+      ))}
+      <Text style={styles.communityCredit}>From QuranReflect by Quran Foundation · tap to read in full</Text>
+      {shown && (
+        <ReflectionSheet reflection={shown.reflection} from={shown.from} passage={s} onClosed={() => setShown(null)} />
+      )}
+    </Animated.View>
+  );
+}
+
+type Rect = { x: number; y: number; width: number; height: number };
+
+const OPEN_SPRING = { damping: 22, stiffness: 210, mass: 0.9 };
+const CLOSE_MS = 300;
+
+/**
+ * One reflection in full. The tapped card grows into a large panel over a dimmed page, and shrinks back into
+ * its place on close (Done, or a tap outside). The panel's content is laid out at full size from the start and
+ * revealed as the panel grows, so the text never reflows mid-animation.
+ */
+function ReflectionSheet({
+  reflection: r,
+  from,
+  passage: s,
+  onClosed,
+}: {
+  reflection: Reflection;
+  from: Rect;
+  passage: Segment;
+  onClosed: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const win = useWindowDimensions();
+  const to: Rect = {
+    x: 12,
+    y: insets.top + 16,
+    width: win.width - 24,
+    height: win.height - insets.top - insets.bottom - 32,
+  };
+  const p = useSharedValue(0);
+  const [closing, setClosing] = useState(false);
+
+  useEffect(() => {
+    p.value = withSpring(1, OPEN_SPRING);
+  }, []);
+
+  function close() {
+    if (closing) return;
+    setClosing(true);
+    Haptics.selectionAsync();
+    p.value = withTiming(0, { duration: CLOSE_MS, easing: EASE_OUT });
+    setTimeout(onClosed, CLOSE_MS);
+  }
+
+  const backdrop = useAnimatedStyle(() => ({
+    opacity: interpolate(p.value, [0, 1], [0, 0.72], "clamp"),
+  }));
+  const panel = useAnimatedStyle(() => ({
+    left: interpolate(p.value, [0, 1], [from.x, to.x]),
+    top: interpolate(p.value, [0, 1], [from.y, to.y]),
+    width: interpolate(p.value, [0, 1], [from.width, to.width]),
+    height: interpolate(p.value, [0, 1], [from.height, to.height]),
+    borderRadius: interpolate(p.value, [0, 1], [14, 26], "clamp"),
+  }));
+  // The small card's look fades out quickly while the full reflection fades in behind it.
+  const preview = useAnimatedStyle(() => ({
+    opacity: interpolate(p.value, [0, 0.35], [1, 0], "clamp"),
+  }));
+  const full = useAnimatedStyle(() => ({
+    opacity: interpolate(p.value, [0.25, 0.8], [0, 1], "clamp"),
+    transform: [{ translateY: interpolate(p.value, [0, 1], [12, 0], "clamp") }],
+  }));
+  const published = r.publishedAt ? new Date(r.publishedAt) : null;
+
+  return (
+    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={close}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close">
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: "black" }, backdrop]} />
+      </Pressable>
+      <Animated.View style={[styles.panel, panel]}>
+        <Animated.View style={[StyleSheet.absoluteFill, { padding: 14 }, preview]} pointerEvents="none">
           <Text style={styles.reflectionText} numberOfLines={4}>
             {r.excerpt}
           </Text>
-          <View style={styles.reflectionMeta}>
-            <Text style={styles.reflectionAuthor} numberOfLines={1}>
-              {r.author.name}
-              {r.author.verified ? " ✓" : ""} · {r.kind}
+        </Animated.View>
+        <Animated.View style={[{ width: to.width, height: to.height }, full]}>
+          <View style={styles.sheetBar}>
+            <Text style={styles.sheetPassage}>
+              {SURAH_NAMES[s.surah]} {rangeLabel(s.surah, s.fromAyah, s.toAyah)}
             </Text>
-            {r.likes > 0 && (
-              <View style={styles.likes}>
-                <SymbolView name="heart" tintColor={colors.muted} size={12} />
-                <Text style={styles.reflectionAuthor}>{r.likes}</Text>
-              </View>
-            )}
+            <Pressable onPress={close} hitSlop={14}>
+              <Text style={styles.sheetDone}>Done</Text>
+            </Pressable>
           </View>
-        </PressScale>
-      ))}
-      <Text style={styles.communityCredit}>From QuranReflect by Quran Foundation · tap to read in full</Text>
-    </Animated.View>
+          <ScrollView contentContainerStyle={{ padding: 22, paddingBottom: 32 }}>
+            <Text style={styles.sheetAuthor}>
+              {r.author.name}
+              {r.author.verified ? " ✓" : ""}
+            </Text>
+            <Text style={styles.sheetMeta}>
+              {r.kind}
+              {published && !isNaN(published.getTime())
+                ? ` · ${published.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}`
+                : ""}
+            </Text>
+            <Text style={styles.sheetBody} selectable>
+              {r.body ?? r.excerpt}
+            </Text>
+            <View style={styles.sheetStats}>
+              <SymbolView name="heart" tintColor={colors.muted} size={13} />
+              <Text style={styles.sheetMeta}>{r.likes}</Text>
+              <SymbolView name="bubble.left" tintColor={colors.muted} size={13} style={{ marginLeft: 12 }} />
+              <Text style={styles.sheetMeta}>{r.comments}</Text>
+            </View>
+            <Text style={styles.communityCredit}>Shared on QuranReflect by Quran Foundation</Text>
+          </ScrollView>
+        </Animated.View>
+      </Animated.View>
+    </Modal>
   );
 }
 
@@ -342,6 +494,23 @@ const styles = StyleSheet.create({
   reflectionAuthor: { color: colors.muted, fontSize: 12.5, flexShrink: 1 },
   likes: { flexDirection: "row", alignItems: "center", gap: 4 },
   communityCredit: { color: colors.muted, fontSize: 11.5, marginTop: 2 },
+  panel: { position: "absolute", backgroundColor: colors.cardHi, overflow: "hidden" },
+  sheetBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 22,
+    paddingTop: 18,
+    paddingBottom: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+  },
+  sheetPassage: { color: colors.muted, fontSize: 14, fontWeight: "600" },
+  sheetDone: { color: colors.accentLight, fontSize: 17, fontWeight: "600" },
+  sheetAuthor: { color: colors.cream, fontSize: 24, fontFamily: fonts.display },
+  sheetMeta: { color: colors.muted, fontSize: 13.5 },
+  sheetBody: { color: colors.creamSoft, fontSize: 17, lineHeight: 27, marginTop: 20 },
+  sheetStats: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 24, marginBottom: 10 },
   input: { backgroundColor: colors.card, color: colors.cream, borderRadius: 16, padding: 16, minHeight: 120, fontSize: 16, lineHeight: 22, textAlignVertical: "top" },
   share: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "center" },
   shareText: { color: colors.muted, fontSize: 14 },

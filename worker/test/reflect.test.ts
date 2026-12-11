@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { excerpt, ReflectSource, toReflections, REFLECTIONS_SCOPE } from "../src/reflect.ts";
+import { excerpt, fullText, ReflectSource, toReflections, REFLECTIONS_SCOPE } from "../src/reflect.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -23,6 +23,10 @@ test("excerpt keeps short posts whole and cuts long ones at a word", () => {
   const e = excerpt(long, 50);
   assert.equal(e.truncated, true);
   assert.ok(e.text.endsWith("word…") && e.text.length <= 51, e.text);
+});
+
+test("fullText keeps paragraphs and drops extra blank lines and spaces", () => {
+  assert.equal(fullText("  First   line \r\n\n\n\nSecond\tpara  \n"), "First line\n\nSecond para");
 });
 
 test("only English posts with a body, up to the limit, linked to QuranReflect", () => {

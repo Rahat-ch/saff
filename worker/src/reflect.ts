@@ -16,6 +16,8 @@ export interface Reflection {
   /** "Reflection" or "Lesson". */
   kind: string;
   excerpt: string;
+  /** The whole post, paragraphs kept (shown in Saff's reflection sheet). */
+  body: string;
   /** The excerpt is shorter than the post. */
   truncated: boolean;
   likes: number;
@@ -68,6 +70,17 @@ export function excerpt(body: string, max = EXCERPT_CHARS): { text: string; trun
   return { text: `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,;:.–-]+$/, "")}…`, truncated: true };
 }
 
+/** A post's text with paragraphs kept: trailing spaces trimmed, runs of blank lines collapsed to one. */
+export function fullText(body: string): string {
+  return body
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((l) => l.replace(/[ \t]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 /** Feed posts to what Saff shows: English posts only, a short excerpt, a link to the full post. */
 export function toReflections(posts: PostJson[], limit: number): Reflection[] {
   return posts
@@ -82,6 +95,7 @@ export function toReflections(posts: PostJson[], limit: number): Reflection[] {
         author: { name, username: a.username ?? "", verified: !!a.verified, avatar: a.avatarUrls?.small ?? null },
         kind: p.postTypeName ?? "Reflection",
         excerpt: text,
+        body: fullText(p.body ?? ""),
         truncated,
         likes: p.likesCount ?? 0,
         comments: p.commentsCount ?? 0,

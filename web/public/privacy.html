@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saff · Privacy</title>
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<style>
+  body { margin: 0; background: #0f1a17; color: #f3ead3; font: 17px/1.6 system-ui, -apple-system, sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 48px 22px 80px; }
+  h1 { font-family: Georgia, serif; font-weight: 400; font-size: 40px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 34px 0 6px; }
+  p, li { color: #d8d1bd; }
+  .meta { color: #8f8a7c; margin: 0 0 28px; }
+  a { color: #6cc3a0; }
+</style>
+</head>
+<body>
+<main>
+<h1>Saff privacy</h1>
+<p class="meta">Last updated 11 December 2026</p>
+
+<p>Saff listens to the imam's recitation during your prayer and shows which surahs and ayahs were recited.
+It was built so that your prayers stay on your phone.</p>
+
+<h2>The microphone</h2>
+<p>Saff uses the microphone only after you tap Start prayer (in the app, a widget or a control), and stops when you
+tap Prayer finished. The recording is saved on your iPhone only, unless you choose to share it yourself.</p>
+
+<h2>Recognition happens on your iPhone</h2>
+<p>Saff finds the ayahs with a speech model that runs on the phone itself. Your recording is never uploaded. Once the
+ayahs are found, the recording is deleted; only the result (surah and ayah numbers, with times) is kept.</p>
+
+<h2>What stays on your phone</h2>
+<ul>
+  <li>Your prayers' results and the reflections you write. They are not sent anywhere.</li>
+  <li>The recognition model and Quran reference, downloaded once from tilawa.dev.</li>
+  <li>The Quran text and translation of passages you've seen, so they open offline.</li>
+</ul>
+
+<h2>What goes over the network</h2>
+<ul>
+  <li><strong>Model download:</strong> once, from tilawa.dev. Saff turns off the model's anonymous usage counts.</li>
+  <li><strong>Quran text:</strong> to show a passage, Saff asks Saff's own server (a Cloudflare Worker) for that surah
+    and ayah range, for example "surah 87, ayahs 1 to 19". It gets the text and translation from the Quran Foundation.
+    The request contains only those numbers: no audio, no reflections, no account. Like any web request it comes from
+    your IP address, which Cloudflare handles to deliver it; Saff doesn't keep it or tie it to you.</li>
+</ul>
+
+<h2>No accounts, ads or tracking</h2>
+<p>Saff has no sign-up, no advertising, no analytics and no tracking. Deleting the app deletes everything it stored.</p>
+
+<h2>The web version</h2>
+<p>The web version at rahat-ch.github.io/saff works the same way: recognition runs in your browser, and recordings
+you upload or make there never leave your device.</p>
+
+<h2>Contact</h2>
+<p>Questions or concerns: open an issue at <a href="https://github.com/Rahat-ch/saff/issues">github.com/Rahat-ch/saff</a>.</p>
+</main>
+</body>
+</html>

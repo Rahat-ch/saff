@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
+  Alert,
   Modal,
   PanResponder,
   Pressable,
@@ -30,7 +32,8 @@ import Animated, {
 } from "react-native-reanimated";
 import { passage, reflections, type Passage, type Reflection, type Reflections, type Segment } from "../../api";
 import { usePrayers } from "../../prayers";
-import { audioFile } from "../../store";
+import { shareReflection, signOut, useQuranId } from "../../quranId";
+import { audioFile, type Prayer } from "../../store";
 import { prayerMenu, renamePrayer } from "../../prayerActions";
 import { SURAH_NAMES, clock, prayerTitle, rangeLabel } from "../../surahs";
 import { colors, fonts } from "../../theme";
@@ -167,6 +170,12 @@ export default function PrayerDetail() {
             // The box is the last thing on the page: once the keyboard is up, scroll it into view.
             onFocus={() => setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 300)}
           />
+          <ShareReflection
+            text={reflection}
+            segments={rakahs.flatMap((r) => r.segments)}
+            shared={prayer.shared}
+            onShared={(shared) => update({ ...prayer, reflection, shared })}
+          />
         </Animated.View>
       )}
 
@@ -184,6 +193,100 @@ export default function PrayerDetail() {
         </View>
       )}
     </ScrollView>
+  );
+}
+
+/** Quran Foundation's limits for a note. */
+const MIN_SHARE = 6;
+
+/**
+ * "Share with the community": posts the reflection publicly on QuranReflect, attached to the ayahs recited in this
+ * prayer, as a note in the person's Quran ID account. Signing in with Quran ID happens on the first share.
+ */
+function ShareReflection({
+  text,
+  segments,
+  shared,
+  onShared,
+}: {
+  text: string;
+  segments: Segment[];
+  shared?: Prayer["shared"];
+  onShared: (shared: NonNullable<Prayer["shared"]>) => void;
+}) {
+  const name = useQuranId();
+  const [busy, setBusy] = useState(false);
+  const body = text.trim();
+  const recited = segments.filter((s) => !s.isFatiha);
+  const passages = recited.length > 0 ? recited : segments.filter((s) => s.isFatiha).slice(0, 1);
+  const ranges = passages.map((s) => (s.isFatiha ? "1:1-1:7" : `${s.surah}:${s.fromAyah}-${s.surah}:${s.toAyah}`));
+  const where = passages.map((s) => (s.isFatiha ? "Al-Fatiha" : `${SURAH_NAMES[s.surah]} ${rangeLabel(s.surah, s.fromAyah, s.toAyah)}`)).join(", ");
+  const alreadyShared = shared && shared.text === body;
+
+  if (ranges.length === 0) return null;
+
+  async function share() {
+    if (body.length < MIN_SHARE) {
+      Alert.alert("Write a little more first", "A reflection needs at least a few words to be shared.");
+      return;
+    }
+    Alert.alert(
+      "Share with the community?",
+      `Your reflection will be posted publicly on QuranReflect${name ? ` as ${name}` : " under your Quran ID name"}, on ${where}.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Share",
+          onPress: async () => {
+            setBusy(true);
+            try {
+              const r = await shareReflection(body, ranges, true);
+              if (!r) return; // sign-in cancelled
+              onShared({ text: body, noteId: r.noteId, published: r.published, status: r.status, at: new Date().toISOString() });
+              Haptics.notificationAsync(r.published ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
+              if (!r.published) {
+                Alert.alert(
+                  "Saved, not yet public",
+                  "Your reflection was saved to your Quran.com notes, but publishing it to QuranReflect didn't complete. You can publish it from Quran.com.",
+                );
+              }
+            } catch (e) {
+              Alert.alert("Couldn't share", (e as Error).message || "Please try again.");
+            } finally {
+              setBusy(false);
+            }
+          },
+        },
+      ],
+    );
+  }
+
+  return (
+    <View style={styles.shareBox}>
+      {alreadyShared ? (
+        <View style={styles.sharedRow}>
+          <SymbolView name={shared.published ? "checkmark.circle.fill" : "tray.and.arrow.down"} tintColor={colors.accentLight} size={18} />
+          <Text style={styles.sharedText}>{shared.published ? "Shared with the community on QuranReflect" : "Saved to your Quran.com notes"}</Text>
+        </View>
+      ) : (
+        <PressScale style={[styles.shareButton, busy && { opacity: 0.6 }]} onPress={busy ? undefined : share} accessibilityRole="button">
+          {busy ? <ActivityIndicator color="white" /> : <SymbolView name="person.2.fill" tintColor="white" size={16} />}
+          <Text style={styles.shareButtonText}>{busy ? "Sharing…" : "Share with the community"}</Text>
+        </PressScale>
+      )}
+      <Text style={styles.shareHint}>
+        {name === undefined
+          ? " "
+          : name === null
+            ? "Sign in with Quran ID to share your reflection on QuranReflect."
+            : `Signed in with Quran ID${name ? ` as ${name}` : ""} · `}
+        {name !== null && name !== undefined && (
+          <Text style={styles.shareLink} onPress={() => signOut()}>
+            Sign out
+          </Text>
+        )}
+      </Text>
+    </View>
   );
 }
 
@@ -555,6 +658,22 @@ const styles = StyleSheet.create({
   translation: { color: colors.creamSoft, fontSize: 15.5, lineHeight: 23, marginTop: 6 },
   ayahNumEn: { color: colors.muted },
   reflectBox: { marginTop: 30 },
+  shareBox: { marginTop: 14, gap: 10 },
+  shareButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 9,
+    backgroundColor: colors.accent,
+    borderRadius: 999,
+    paddingVertical: 13,
+    paddingHorizontal: 20,
+  },
+  shareButtonText: { color: "white", fontWeight: "600", fontSize: 16 },
+  sharedRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
+  sharedText: { color: colors.accentLight, fontSize: 15, fontWeight: "600" },
+  shareHint: { color: colors.muted, fontSize: 13, textAlign: "center" },
+  shareLink: { color: colors.accentLight },
   community: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line, marginTop: 14, paddingTop: 16, gap: 10 },
   communityHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
   communityTitle: { color: colors.accentLight, fontSize: 14, fontWeight: "600" },

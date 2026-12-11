@@ -10,6 +10,12 @@ export function prayerName(d: Date): string {
   return "Isha";
 }
 
+/** Prayers whose recitation is silent in congregation: Saff has nothing to hear, so it only costs battery. */
+export const SILENT_PRAYERS = ["Dhuhr", "Asr"];
+
+/** Saff stops listening after this long. Long nights (Tarawih, Qiyam) are recorded one set of rak'ahs at a time. */
+export const MAX_LISTEN_MIN = 30;
+
 /** Names offered when renaming a prayer. */
 export const PRAYER_NAMES = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Jumu'ah", "Tarawih", "Qiyam", "Eid"];
 

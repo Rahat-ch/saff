@@ -29,12 +29,13 @@ Free. All countries except China mainland (it needs an ICP filing and security/A
 
 > Saff helps you understand the congregational prayer you just prayed.
 >
-> Tap Start as you join the row, lock your phone, and pray as usual. When the prayer is over, Saff shows what the imam recited in each rak'ah: Al-Fatiha, then the surah and the exact ayahs, with the Arabic text and an English translation. Write a short reflection to keep with it.
+> Tap Start right before the takbir, lock your phone, and pray as usual. When the prayer is over, Saff shows what the imam recited in each rak'ah: Al-Fatiha, then the surah and the exact ayahs, with the Arabic text and an English translation. Write a short reflection to keep with it.
 >
 > HOW IT WORKS
 > • Start before the prayer, then lock your phone. Saff listens until you tap Prayer finished.
 > • Recognition runs entirely on your iPhone. After a one-time 33 MB download on Wi-Fi, it works with no signal, so it is ready in any masjid.
-> • Results are split by rak'ah, so Tarawih, Jumu'ah and every daily prayer read the way they were prayed.
+> • Made for prayers recited aloud: Fajr, Maghrib, Isha, Jumu'ah, Tarawih and Qiyam. Results are split by rak'ah, the way they were prayed. (Dhuhr and Asr are recited silently, so there is nothing to hear.)
+> • On long nights, start a new one before each set of rak'ahs. Saff listens for up to 30 minutes at a time.
 > • Rename a prayer (Fajr, Isha, Tarawih, Jumu'ah, Qiyam, Eid…) or delete one you don't need.
 >
 > PRIVATE BY DESIGN

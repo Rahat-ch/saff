@@ -2,7 +2,7 @@
 
 Hear, understand, and reflect on what the imam recites.
 
-You pray behind the imam and don't always catch what he recited. Tap **Start prayer** as you join the row,
+You pray behind the imam and don't always catch what he recited. Tap **Start prayer** right before the takbir,
 lock your phone, and pray. After the salam, Saff shows each rak'ah and every surah and ayah the imam recited,
 with the Arabic, the English meaning, and a place to write a reflection.
 

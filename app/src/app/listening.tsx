@@ -6,11 +6,13 @@ import { useKeepAwake } from "expo-keep-awake";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
 import { usePrayers } from "../prayers";
-import { clock, prayerName } from "../surahs";
+import { MAX_LISTEN_MIN, clock, prayerName } from "../surahs";
 import { colors, fonts } from "../theme";
 import { BreathingRings, EASE_OUT, PressScale, meterToLevel } from "../ui";
 
-const MAX_MS = 3 * 60 * 60 * 1000; // safety cap: 3 hours, long enough for tahajjud and taraweeh
+// Stop after MAX_LISTEN_MIN and analyze what was heard: long nights are recorded one set of rak'ahs at a time, which
+// keeps the battery cost and the analysis time down.
+const MAX_MS = MAX_LISTEN_MIN * 60 * 1000;
 
 export default function Listening() {
   const insets = useSafeAreaInsets();
@@ -43,7 +45,7 @@ export default function Listening() {
       </Animated.View>
 
       <Animated.View entering={FadeInUp.delay(300).duration(600).easing(EASE_OUT)} style={{ alignItems: "center", gap: 18 }}>
-        <Text style={styles.hint}>Lock your phone and pray.{"\n"}Saff keeps listening until you're done.</Text>
+        <Text style={styles.hint}>Lock your phone and pray.{"\n"}Saff keeps listening until you're done,{"\n"}for up to {MAX_LISTEN_MIN} minutes.</Text>
         <PressScale onPress={finish} style={styles.done} scale={0.95}>
           <Text style={styles.doneText}>Prayer finished</Text>
         </PressScale>

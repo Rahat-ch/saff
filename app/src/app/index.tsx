@@ -18,8 +18,8 @@ import Animated, {
 import { usePrayers } from "../prayers";
 import { SETUP_BYTES, isReady, prepare } from "../recognizer";
 import type { Prayer } from "../store";
-import { prayerMenu } from "../prayerActions";
-import { SURAH_NAMES, prayerTitle } from "../surahs";
+import { confirmAudiblePrayer, prayerMenu } from "../prayerActions";
+import { MAX_LISTEN_MIN, SURAH_NAMES, prayerTitle } from "../surahs";
 import { colors, fonts } from "../theme";
 import { EASE_OUT, PressScale } from "../ui";
 
@@ -39,7 +39,8 @@ export default function Home() {
   const { prayers, start, recorderState, update, remove } = usePrayers();
 
   async function onStart() {
-    if (recorderState.isRecording || (await start())) router.push("/listening");
+    if (recorderState.isRecording) return router.push("/listening");
+    if ((await confirmAudiblePrayer()) && (await start())) router.push("/listening");
   }
 
   return (
@@ -61,8 +62,13 @@ export default function Home() {
             <Animated.View entering={FadeIn.delay(200).duration(700)} style={styles.hero}>
               <StartButton recording={recorderState.isRecording} onPress={onStart} />
               <Text style={[styles.hint, { marginTop: 26 }]}>
-                {recorderState.isRecording ? "Listening now · tap to return" : "Tap as you join the row"}
+                {recorderState.isRecording ? "Listening now · tap to return" : "Tap right before the takbir"}
               </Text>
+              {!recorderState.isRecording && (
+                <Text style={[styles.hint, styles.subHint]}>
+                  Tarawih or Qiyam? Start a new one before each set of rak'ahs. Saff listens for up to {MAX_LISTEN_MIN} minutes.
+                </Text>
+              )}
             </Animated.View>
 
             <SetupCard />
@@ -219,6 +225,7 @@ const styles = StyleSheet.create({
   },
   startText: { color: "white", fontSize: 18, fontWeight: "600" },
   hint: { color: colors.muted, fontSize: 14, textAlign: "center", lineHeight: 20 },
+  subHint: { marginTop: 8, fontSize: 12.5, lineHeight: 18, opacity: 0.8, paddingHorizontal: 12 },
   section: { color: colors.cream, fontSize: 13, fontWeight: "600", letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 10, opacity: 0.8 },
   empty: { alignItems: "center", gap: 8, paddingHorizontal: 16 },
   emptyTitle: { color: colors.cream, fontSize: 20, fontFamily: fonts.display },

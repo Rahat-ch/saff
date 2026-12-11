@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { MAX_LISTEN_MIN } from "./surahs";
 import { Alert } from "react-native";
 import * as Haptics from "expo-haptics";
 import {
@@ -161,6 +162,11 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
       busy.current = false;
     }
   }
+
+  // Backstop for the listening cap when the listening screen isn't open (it stops at the cap and shows the result).
+  useEffect(() => {
+    if (recorderState.isRecording && recorderState.durationMillis > (MAX_LISTEN_MIN * 60 + 3) * 1000) stop();
+  }, [recorderState.durationMillis]);
 
   async function stop() {
     if (busy.current || !recorder.isRecording) return null;

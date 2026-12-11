@@ -17,10 +17,16 @@ import {
 import { recognizeFile, prepare, isReady, startLiveAnalysis, warmUp, type LiveAnalysis } from "./recognizer";
 import { stopContext } from "./endOfRecitation";
 import type { Recognition } from "./api";
+import { getSettings } from "./settings";
 import { audioFile, beginRecording, deletePrayer, finishRecording, listPrayers, recoverInterrupted, savePrayer, type Prayer } from "./store";
 
 /** How often live analysis reads what the recorder has written. */
 const LIVE_POLL_MS = 5000;
+/** Stop the mic by itself only if live analysis was keeping up this closely when the recitation ended. */
+const MAX_BEHIND_FOR_AUTO_STOP_SEC = 10;
+
+/** Ends analysis after the recited rak'ahs, unless the user turned that off. */
+const stopFor = (startedAt: Date, name?: string) => (getSettings().autoStop ? stopContext(startedAt, name) : null);
 
 // 16 kHz mono 16-bit WAV: what the recognizer wants, and still readable if the app is closed mid-recording
 // (AAC/m4a files are unreadable until the recorder finalizes them). About 1.9 MB per minute.
@@ -49,7 +55,9 @@ type Ctx = {
   recorderState: RecorderState;
   startedAt: Date | null;
   start: () => Promise<boolean>;
-  stop: () => Promise<Prayer | null>;
+  stop: (opts?: { auto?: boolean }) => Promise<Prayer | null>;
+  /** Set when Saff stopped listening by itself (after the recited rak'ahs). */
+  autoStopped: Prayer | null;
   analyze: (p: Prayer) => Promise<void>;
   /** Fraction (0..1) of each analyzing prayer's audio processed so far, by prayer id. */
   progress: Record<string, number>;
@@ -72,6 +80,8 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
   const [prayers, setPrayers] = useState<Prayer[]>(() => listPrayers());
   const [startedAt, setStartedAt] = useState<Date | null>(null);
   const [progress, setProgress] = useState<Record<string, number>>({});
+  /** The prayer Saff last stopped listening to by itself, for the listening screen to show. */
+  const [autoStopped, setAutoStopped] = useState<Prayer | null>(null);
   const busy = useRef(false);
   const current = useRef<Prayer | null>(null);
   // Live analysis of the prayer being recorded (null when it couldn't start: it is then analyzed after the prayer).
@@ -130,7 +140,7 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
       }
       report(0);
       // Stop analyzing once the recited rak'ahs are over (Maghrib, Isha: the silent rak'ahs hold nothing to find).
-      const result = await recognizeFile(audioFile(p).uri, report, stopContext(new Date(p.startedAt), p.name));
+      const result = await recognizeFile(audioFile(p).uri, report, stopFor(new Date(p.startedAt), p.name));
       await succeed(analyzing, result);
     } catch (e: any) {
       await update({ ...analyzing, status: "error", error: String(e?.message ?? e) });
@@ -157,6 +167,20 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
     } finally {
       setProgress(({ [p.id]: _, ...rest }) => rest);
     }
+  }
+
+  /**
+   * Reads the newly recorded seconds. Once the recited rak'ahs are over (Maghrib, Isha...), stops listening by itself,
+   * but only if live analysis is healthy and was keeping up: any doubt, and Saff listens until the tap or the cap.
+   */
+  async function pollLive() {
+    const lv = live.current;
+    if (!lv) return;
+    await lv.poll();
+    if (lv !== live.current || lv.failed || !lv.recitationOver) return;
+    const behind = lv.behindWhenOverSec;
+    if (behind === null || behind > MAX_BEHIND_FOR_AUTO_STOP_SEC) return;
+    stop({ auto: true });
   }
 
   function stopLivePolling() {
@@ -190,9 +214,9 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
         upsert(current.current);
         // Analyze while the prayer goes on, a few seconds at a time, so the results are ready right after the salam.
         live.current?.cancel();
-        live.current = startLiveAnalysis(recorder.uri, stopContext(now));
+        live.current = startLiveAnalysis(recorder.uri, stopFor(now));
         stopLivePolling();
-        if (live.current) livePoll.current = setInterval(() => live.current?.poll(), LIVE_POLL_MS);
+        if (live.current) livePoll.current = setInterval(pollLive, LIVE_POLL_MS);
       }
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       warmUp(); // load the model while the prayer goes on, so results come sooner after the salam
@@ -210,7 +234,8 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
     if (recorderState.isRecording && recorderState.durationMillis > (MAX_LISTEN_MIN * 60 + 3) * 1000) stop();
   }, [recorderState.durationMillis]);
 
-  async function stop() {
+  /** Stops listening and analyzes. `auto`: Saff stopped by itself, while the user is still praying (no haptic). */
+  async function stop({ auto = false }: { auto?: boolean } = {}) {
     if (busy.current || !recorder.isRecording) return null;
     busy.current = true;
     try {
@@ -218,7 +243,7 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
       stopLivePolling();
       await recorder.stop();
       await setAudioModeAsync({ allowsRecording: false, allowsBackgroundRecording: false });
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (!auto) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const started = current.current;
       current.current = null;
       setStartedAt(null);
@@ -229,8 +254,14 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
         return null;
       }
       await lv?.settle(); // no read of the file while it moves
-      const p = await finishRecording({ ...started, tempUri: recorder.uri ?? started.tempUri }, durationSec);
+      const recorded = await finishRecording({ ...started, tempUri: recorder.uri ?? started.tempUri }, durationSec);
+      const p: Prayer = auto ? { ...recorded, autoStoppedAtSec: Math.round(durationSec) } : recorded;
+      if (auto) {
+        await savePrayer(p);
+        console.info(`[saff] stopped listening by itself at ${Math.round(durationSec)} s, after the recited rak'ahs`);
+      }
       upsert(p);
+      if (auto) setAutoStopped(p);
       if (lv && !lv.failed) finishLive(p, lv);
       else {
         lv?.cancel();
@@ -243,7 +274,7 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <PrayersContext.Provider value={{ prayers, recorder, recorderState, startedAt, start, stop, analyze, progress, update, remove }}>
+    <PrayersContext.Provider value={{ prayers, recorder, recorderState, startedAt, start, stop, autoStopped, analyze, progress, update, remove }}>
       {children}
     </PrayersContext.Provider>
   );

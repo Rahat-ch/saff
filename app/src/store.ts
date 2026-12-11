@@ -15,6 +15,7 @@ export type Prayer = {
   name?: string; // chosen by the user (e.g. Tarawih); otherwise named from the time it started
   ext?: string; // audio extension, ".wav" for new prayers; older ones are ".m4a"
   tempUri?: string; // where the recorder is writing while status is "recording"
+  autoStoppedAtSec?: number; // Saff stopped the mic itself at this point, after the recited rak'ahs
 };
 
 const dir = new Directory(Paths.document, "prayers");

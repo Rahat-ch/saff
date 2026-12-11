@@ -232,6 +232,8 @@ export interface LiveAnalysis {
   readonly secondsFed: number;
   /** Seconds of recorded audio not analyzed yet. */
   behindSec(): number;
+  /** How far behind the recording the analysis was in the poll where the detector fired (null before it fires). */
+  readonly behindWhenOverSec: number | null;
 }
 
 /**
@@ -254,6 +256,7 @@ export function startLiveAnalysis(uri: string, stop: StopContext | null): LiveAn
   let inFlight: Promise<void> | null = null;
   let polls = 0;
   let maxBehind = 0;
+  let behindWhenOver: number | null = null;
   let logged = false;
   const src = fileSource(uri);
 
@@ -287,9 +290,15 @@ export function startLiveAnalysis(uri: string, stop: StopContext | null): LiveAn
         const a = await make();
         if (done || failed) return;
         const size = src.size();
-        maxBehind = Math.max(maxBehind, a.behindSec(size));
+        const behind = a.behindSec(size);
+        maxBehind = Math.max(maxBehind, behind);
+        const wasOver = a.stopped;
         await a.poll(src, { onChunk: throttledYield(), interrupted: () => interrupt || done });
         polls++;
+        if (!wasOver && a.stopped) {
+          behindWhenOver = behind;
+          console.info(`[saff] live: recitation over at ${a.secondsFed} s (${behind.toFixed(1)} s behind)`);
+        }
         if (!logged && a.format) {
           logged = true;
           const f = a.format;
@@ -360,6 +369,9 @@ export function startLiveAnalysis(uri: string, stop: StopContext | null): LiveAn
     },
     get secondsFed() {
       return analysis?.secondsFed ?? 0;
+    },
+    get behindWhenOverSec() {
+      return behindWhenOver;
     },
     behindSec() {
       try {

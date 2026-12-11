@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FlatList, Linking, StyleSheet, Text, View } from "react-native";
+import { FlatList, Linking, StyleSheet, Switch, Text, View } from "react-native";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { SymbolView } from "expo-symbols";
@@ -22,6 +22,7 @@ import { confirmAudiblePrayer, prayerMenu } from "../prayerActions";
 import { MAX_LISTEN_MIN, SURAH_NAMES, prayerTitle } from "../surahs";
 import { colors, fonts } from "../theme";
 import { EASE_OUT, PressScale } from "../ui";
+import { useSetting } from "../settings";
 
 function summary(p: Prayer): string {
   if (p.status === "recording") return "Listening…";
@@ -69,6 +70,7 @@ export default function Home() {
                   Tarawih or Qiyam? Start a new one before each set of rak'ahs. Saff listens for up to {MAX_LISTEN_MIN} minutes.
                 </Text>
               )}
+              {!recorderState.isRecording && <AutoStopSetting />}
             </Animated.View>
 
             <SetupCard />
@@ -133,6 +135,17 @@ export default function Home() {
           );
         }}
       />
+    </View>
+  );
+}
+
+/** Maghrib, Isha: stop the mic once the two recited rak'ahs are over, so the silent ones cost no battery. */
+function AutoStopSetting() {
+  const [on, setOn] = useSetting("autoStop");
+  return (
+    <View style={styles.setting}>
+      <Text style={styles.settingText}>Stop listening after the recited rak'ahs</Text>
+      <Switch value={on} onValueChange={setOn} trackColor={{ true: colors.accent }} accessibilityLabel="Stop listening after the recited rak'ahs" />
     </View>
   );
 }
@@ -208,6 +221,8 @@ function StartButton({ recording, onPress }: { recording: boolean; onPress: () =
 }
 
 const styles = StyleSheet.create({
+  setting: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 18, paddingHorizontal: 8 },
+  settingText: { color: colors.muted, fontSize: 14, flexShrink: 1 },
   title: { color: colors.cream, fontSize: 44, fontFamily: fonts.display },
   tagline: { color: "#b9b29f", fontSize: 15, marginTop: 2 },
   hero: { alignItems: "center", paddingTop: 44, paddingBottom: 40, gap: 18 },

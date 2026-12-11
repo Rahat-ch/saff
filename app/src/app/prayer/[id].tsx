@@ -67,6 +67,11 @@ export default function PrayerDetail() {
         {started.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })} ·{" "}
         {started.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} · {clock(prayer.durationSec)}
       </Animated.Text>
+      {prayer.autoStoppedAtSec !== undefined && (
+        <Animated.Text entering={FadeInDown.delay(90).duration(500).easing(EASE_OUT)} style={styles.meta}>
+          Saff stopped listening at {clock(prayer.autoStoppedAtSec)}, after the recited rak'ahs
+        </Animated.Text>
+      )}
 
       {prayer.status === "analyzing" && <Analyzing fraction={progress[prayer.id]} durationSec={prayer.durationSec} />}
 

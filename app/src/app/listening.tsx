@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -16,8 +16,9 @@ const MAX_MS = MAX_LISTEN_MIN * 60 * 1000;
 
 export default function Listening() {
   const insets = useSafeAreaInsets();
-  const { recorderState, startedAt, stop } = usePrayers();
+  const { recorderState, startedAt, stop, autoStopped } = usePrayers();
   useKeepAwake("listening", { suppressDeactivateWarnings: true });
+  const listeningSince = useRef(startedAt?.toISOString());
 
   async function finish() {
     const p = await stop();
@@ -29,6 +30,13 @@ export default function Listening() {
   useEffect(() => {
     if (recorderState.isRecording && recorderState.durationMillis > MAX_MS) finish();
   }, [recorderState.durationMillis]);
+
+  // Saff stopped by itself after the recited rak'ahs: the result is waiting when the phone is unlocked.
+  useEffect(() => {
+    if (!autoStopped || autoStopped.startedAt !== listeningSince.current) return;
+    router.dismissAll();
+    setTimeout(() => router.push(`/prayer/${autoStopped.id}`), 50);
+  }, [autoStopped]);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 32, paddingBottom: insets.bottom + 28 }]}>

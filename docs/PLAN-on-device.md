@@ -20,7 +20,7 @@ Repo `~/dev/saff` (public, github.com/Rahat-ch/saff, branch `main`). Read `READM
 | `app/patches/expo-modules-jsi+58.0.24.patch` | Needed for Xcode 26.2 (Swift 6.2 data-race error). Applied on `npm install` via patch-package. |
 | `app/src/api.ts` | **Still calls the server** (`EXPO_PUBLIC_API_URL`, default `http://192.168.1.91:8787`) for `/api/recognize` and `/api/passage`. This is what gets replaced. |
 | `server/` | Hono server: tilawa recognition (`src/recognize.ts`), rak'ah summarizer (`src/summarize.ts`, 24 tests), Quran Foundation client with quran.com fallback (`src/quran.ts`). **Being retired**, but `summarize.ts` and `quran.ts` are the code to port. |
-| `web/` | Vite app. **May already be in progress:** the previous session started an agent converting it to in-browser recognition with `@tilawa/core/web`. Check `git log -- web/` and `git status` first. If it's not done, see step 5. |
+| `web/` | **Done: recognition fully in the browser** (`@tilawa/core/web`, upload, live mic, sample). Verified in headless Chromium: icf-3 (9:34) processed in ~55 s, same result as Node. Text from public quran.com via `web/src/quran.ts` (swap to the Worker, step 3). Builds as static files (`base: "./"`). Not tested on a phone yet. |
 | Recordings | `recordings/icf/icf-1..4.m4a` (Islamic Center of Frisco, gitignored). Expected results in `recordings/icf/labels.txt`. |
 
 Accuracy (tilawa v3, Node): lite model caught 89% of ayahs on far-field phone recordings, full model 94%, ~98% precision.
@@ -123,7 +123,7 @@ Delete the recognize call and `API_URL` default from the app. Nothing in the app
 
 ### 5. Web app, fully client-side
 
-(Check first whether the previous session's agent finished this.) `web/` uses `@tilawa/core/web` for recognition in the
+Done except the text source and deploy. `web/` uses `@tilawa/core/web` for recognition in the
 browser (upload, record, or sample), the same summarizer, and the same passage source as step 3. Vite `base: "./"`,
 deploy to GitHub Pages from the repo (no extra account needed). Judges need "a public link judges can open".
 

@@ -136,16 +136,39 @@ $<HTMLInputElement>("file").onchange = (e) => {
   if (f) analyze(f);
 };
 
-const SAMPLE = "../sample.m4a"; // relative to the page (the app is at /app/); gitignored, so it may not be deployed.
-fetch(SAMPLE, { method: "HEAD" }).then(
-  (r) => ($("sample").hidden = !r.ok || (r.headers.get("content-type") ?? "").includes("text/html")),
-  () => {},
-);
+// A sample prayer built in the browser from Quran.com's public recitation audio (Mishary Alafasy), so nothing is
+// re-hosted: two rak'ahs as in Jumu'ah, Al-Fatiha + Al-A'la, then Al-Fatiha + Al-Ghashiyah, with gaps for the
+// movements between them.
+const SAMPLE_RECITER = "https://download.quranicaudio.com/qdc/mishari_al_afasy/murattal";
+const SAMPLE_PRAYER: { surah: number; silenceBeforeSec: number }[] = [
+  { surah: 1, silenceBeforeSec: 4 },
+  { surah: 87, silenceBeforeSec: 4 },
+  { surah: 1, silenceBeforeSec: 45 }, // ruku', sujud, standing up
+  { surah: 88, silenceBeforeSec: 4 },
+];
 $("sample").onclick = async () => {
-  working("Loading the sample prayer…");
-  const res = await fetch(SAMPLE).catch(() => null);
-  if (!res?.ok) return fail("The sample prayer isn't available right now.");
-  analyze(await res.blob());
+  try {
+    working("Loading the sample prayer…");
+    const parts = await Promise.all(
+      SAMPLE_PRAYER.map(async ({ surah }) => {
+        const res = await fetch(`${SAMPLE_RECITER}/${surah}.mp3`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return decode(await res.blob());
+      }),
+    );
+    const sampleRate = parts[0]!.sampleRate;
+    const total = SAMPLE_PRAYER.reduce((n, p, i) => n + Math.round(p.silenceBeforeSec * sampleRate) + parts[i]!.samples.length, 0);
+    const samples = new Float32Array(total);
+    let at = 0;
+    SAMPLE_PRAYER.forEach((p, i) => {
+      at += Math.round(p.silenceBeforeSec * sampleRate);
+      samples.set(parts[i]!.samples, at);
+      at += parts[i]!.samples.length;
+    });
+    analyzeSamples(samples, sampleRate);
+  } catch {
+    fail("The sample prayer isn't available right now. Check your connection and try again.");
+  }
 };
 
 /** Decodes any audio the browser can play to mono samples. Resamples to 16 kHz, the rate tilawa listens at. */
@@ -169,7 +192,14 @@ async function analyze(audio: Blob) {
     } catch {
       throw new Error("This browser can't read that audio file. Try an m4a, mp3 or wav recording.");
     }
-    const { samples, sampleRate } = decoded;
+    await analyzeSamples(decoded.samples, decoded.sampleRate);
+  } catch (e) {
+    fail(`Couldn't analyze the prayer. ${(e as Error).message}`);
+  }
+}
+
+async function analyzeSamples(samples: Float32Array, sampleRate: number) {
+  try {
     const tilawa = await getTilawa();
     const session = tilawa.startFreeRecitation();
     const locks = collectLocks(session);

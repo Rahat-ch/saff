@@ -1,0 +1,27 @@
+{
+  "name": "saff-server",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Saff backend: recognizes the ayahs an imam recited in a prayer recording, and serves passages from the Quran Foundation Content API.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/index.ts",
+    "dev": "node --watch src/index.ts",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "fetch-model": "node scripts/fetch-model.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@tilawa/core": "^2.4.0",
+    "hono": "^5.0.1",
+    "onnxruntime-node": "^1.31.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^5.9.3"
+  }
+}

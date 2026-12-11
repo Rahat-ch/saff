@@ -54,6 +54,27 @@ Mac real-time factor 0.024 (lite) / 0.032 (full). **Phone speed is unmeasured** 
   Don't delete `app/ios/build`: `pod install` writes React Native codegen there (rerun `pod install` if it's gone).
 - Disk space ran out once during builds; keep an eye on `df -h ~`.
 
+## Done on 2026-12-10 (night): steps 2, 3 and 5
+
+- **Step 2 done: recognition runs on the phone.** `@tilawa/core@2.4.0` + `onnxruntime-react-native@1.24.3`, iOS fixes
+  in `app/plugins/with-ort.js` (+ `onnxruntime-c.podspec.json`, `ort-rn-compat.h`). `src/recognizer.ts` downloads the
+  lite model + `ref-v3.json` (34 MB) into `Documents/tilawa/` with progress ("Get Saff ready" card on home, or on
+  first analysis), passes the reference JSON itself (Hermes has no TextDecoder), streams the WAV 1 s at a time
+  (`src/wav.ts`, tested), and summarizes with `src/summarize.ts` (copied from web; tests moved to `app/test/`).
+  `npm install` in `app/` needs `--force` (an unrelated react-dom peer conflict; `--legacy-peer-deps` drops
+  build-critical packages, don't use it). The patch-package error for expo-modules-jsi on reinstall is harmless when
+  the source patch is already applied.
+- **Simulator (Release, M-series Mac): icf-3, 574 s of audio, in 43.8 s** (including model load), result identical
+  to Node with the lite model: rak'ah 1 = 1:4-7, 20:2-24, 112:2-3; rak'ah 2 = 1:3-7, 87:3-19. The lite model locks a
+  few ayahs late and keeps the 112 false hit; the full model (94% recall) did better on Node.
+- **Step 3 done: Worker deployed** at `https://saff-quran.rahat-19b.workers.dev` (`worker/`, secrets pushed).
+  **Pre-live QF only holds surahs 1 and 2**: other surahs fall back to api.quran.com with the same translation (85),
+  marked `X-Saff-Source: quran.com-public`. Production credentials fix this (set `QF_ENV=production` in
+  `wrangler.jsonc`). App caches passages in `Documents/quran/`.
+- **Step 5 done: web on GitHub Pages** at https://rahat-ch.github.io/saff/ (`.github/workflows/pages.yml`, on push to
+  `web/**`), text from the Worker.
+- **Step 4 done** in the app: nothing calls `server/` (`API_URL` is gone; `EXPO_PUBLIC_QURAN_URL` overrides the Worker).
+
 ## Steps
 
 ### 1. Record WAV instead of AAC (app) — DONE

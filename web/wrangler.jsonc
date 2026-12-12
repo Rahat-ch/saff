@@ -1,0 +1,17 @@
+// The website (landing page at /, web app at /app/, privacy.html) served from Cloudflare as static assets.
+// Deploy: npm run build && npx wrangler@4 deploy (from web/). trysaff.com and www are custom domains on this Worker.
+{
+  "name": "saff-web",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "routes": [
+    { "pattern": "trysaff.com", "custom_domain": true },
+    { "pattern": "www.trysaff.com", "custom_domain": true }
+  ],
+  "workers_dev": true,
+  "preview_urls": false
+}

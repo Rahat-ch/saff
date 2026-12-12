@@ -1,0 +1,2 @@
+# Not served: tilawa loads ONNX Runtime from tilawa.dev, and this copy is over the 25 MiB asset limit.
+assets/*.wasm

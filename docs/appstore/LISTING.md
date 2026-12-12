@@ -52,7 +52,7 @@ Free. All countries except China mainland (it needs an ICP filing and security/A
 > quran,salah,prayer,imam,recitation,surah,ayah,masjid,mosque,tarawih,jumuah,islam,muslim,namaz
 
 **Support URL:** https://github.com/Rahat-ch/saff/issues
-**Marketing URL:** https://rahat-ch.github.io/saff/
+**Marketing URL:** https://trysaff.com/
 **Copyright:** 2026 Rahat Chowdhury
 
 **Build:** 1.0.1 (3)
@@ -75,7 +75,7 @@ Sign-in required: No. Contact: Rahat Chowdhury, +1 7188252533, rahat@silalabs.co
 
 ## App Privacy
 
-Privacy Policy URL: https://rahat-ch.github.io/saff/privacy.html
+Privacy Policy URL: https://trysaff.com/privacy.html
 
 Data collection: **No, we do not collect data from this app.** (Audio stays on the device; the model download and the
 Quran text request carry no user data or identifiers, and nothing is stored about the user.)

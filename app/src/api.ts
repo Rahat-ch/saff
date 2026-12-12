@@ -41,26 +41,44 @@ export type Passage = {
 const passageCache = new Map<string, Promise<Passage>>();
 const quranDir = new Directory(Paths.document, "quran");
 
-// Every passage is kept on disk, so a prayer's results reopen with no signal (e.g. at the mosque).
+// Passages and reflections are kept on disk so a prayer's results reopen with no signal (e.g. at the mosque), but
+// only for a week: Quran Foundation's terms don't allow keeping their content longer. Each copy records when it was
+// saved; older copies (and ones saved before this rule, without a date) are fetched again.
+const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+
 function cached(surah: number, from: number, to: number) {
   return new File(quranDir, `${surah}-${from}-${to}.json`);
 }
 
-async function load(surah: number, from: number, to: number): Promise<Passage> {
-  const file = cached(surah, from, to);
-  if (file.exists) {
-    try {
-      return JSON.parse(await file.text());
-    } catch {}
-  }
-  const r = await fetch(`${QURAN_URL}/passage?surah=${surah}&from=${from}&to=${to}`);
-  if (!r.ok) throw new Error(`Couldn't load the text (${r.status})`);
-  const p: Passage = await r.json();
+/** The saved copy, if it is less than a week old; an expired copy is deleted. */
+async function readFresh<T>(file: File): Promise<T | null> {
+  if (!file.exists) return null;
+  try {
+    const saved = JSON.parse(await file.text()) as { savedAt?: number; data?: T };
+    if (typeof saved.savedAt === "number" && Date.now() - saved.savedAt < KEEP_MS && saved.data) return saved.data;
+  } catch {}
+  try {
+    file.delete();
+  } catch {}
+  return null;
+}
+
+function keep(file: File, data: unknown) {
   try {
     if (!quranDir.exists) quranDir.create({ intermediates: true });
     if (!file.exists) file.create();
-    file.write(JSON.stringify(p));
+    file.write(JSON.stringify({ savedAt: Date.now(), data }));
   } catch {}
+}
+
+async function load(surah: number, from: number, to: number): Promise<Passage> {
+  const file = cached(surah, from, to);
+  const saved = await readFresh<Passage>(file);
+  if (saved) return saved;
+  const r = await fetch(`${QURAN_URL}/passage?surah=${surah}&from=${from}&to=${to}`);
+  if (!r.ok) throw new Error(`Couldn't load the text (${r.status})`);
+  const p: Passage = await r.json();
+  keep(file, p);
   return p;
 }
 
@@ -107,14 +125,11 @@ async function loadReflections(surah: number, from: number, to: number): Promise
     const r = await fetch(`${QURAN_URL}/reflections?v=2&surah=${surah}&from=${from}&to=${to}`);
     if (!r.ok) throw new Error(String(r.status));
     const data: Reflections = await r.json();
-    try {
-      if (!quranDir.exists) quranDir.create({ intermediates: true });
-      if (!file.exists) file.create();
-      file.write(JSON.stringify(data));
-    } catch {}
+    keep(file, data);
     return data;
   } catch (e) {
-    if (file.exists) return JSON.parse(await file.text());
+    const saved = await readFresh<Reflections>(file);
+    if (saved) return saved;
     throw e;
   }
 }

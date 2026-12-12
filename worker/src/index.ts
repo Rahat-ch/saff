@@ -31,8 +31,8 @@ const CORS = {
 };
 // Reflections change slowly: a few hours is fresh enough.
 const REFLECTIONS_CACHE_SECONDS = 60 * 60 * 6;
-// The Quran text doesn't change: cache passages at the edge and in clients for a long time.
-const CACHE_SECONDS = 60 * 60 * 24 * 30;
+// Quran Foundation's terms allow caching their content for at most a week (without Content Sync).
+const CACHE_SECONDS = 60 * 60 * 24 * 7;
 
 // Per isolate: keeps the QF token and in-memory passages between requests.
 let qf: { key: string; source: QuranSource } | undefined;
@@ -164,7 +164,7 @@ export default {
       if (url.pathname === "/reflections") return await reflections(url, env, ctx);
       if (url.pathname !== "/passage") return json({ error: "not found" }, 404);
       // Edge cache keyed on the normalized query, so ?to=7&from=1 and ?from=1&to=7 share an entry.
-      const key = new Request(`${url.origin}/passage?surah=${url.searchParams.get("surah")}&from=${url.searchParams.get("from")}&to=${url.searchParams.get("to")}`);
+      const key = new Request(`${url.origin}/passage?c=7d&surah=${url.searchParams.get("surah")}&from=${url.searchParams.get("from")}&to=${url.searchParams.get("to")}`);
       const cache = (caches as unknown as { default: Cache }).default;
       const hit = await cache.match(key);
       if (hit) return hit;

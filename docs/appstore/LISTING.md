@@ -3,7 +3,7 @@
 Everything to paste into App Store Connect (team: Rahat Chowdhury, WQML2ZS3F2). Screenshots (the 1.0.4 redesign): `6.3/` (1206×2622, the
 size App Store Connect's iPhone slot asked for) and 1320×2868 copies here, in order 1-home (Mihrab), 2-listening,
 3-reader (Isha), 4-summary (Folio), 5-settings. Sample prayers, taken from Release builds in the simulator.
-1.0.1 (3) released 2026-12-11. 1.0.4 (7) submitted 2026-12-11, manual release, expedited review requested.
+1.0.1 (3) released 2026-12-11. 1.0.4 (7) approved and released 2026-12-12.
 
 ## App Information
 

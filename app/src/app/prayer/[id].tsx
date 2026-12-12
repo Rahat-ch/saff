@@ -216,49 +216,43 @@ function ShareReflection({
 }) {
   const name = useQuranId();
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
   const body = text.trim();
   const recited = segments.filter((s) => !s.isFatiha);
   const passages = recited.length > 0 ? recited : segments.filter((s) => s.isFatiha).slice(0, 1);
-  const ranges = passages.map((s) => (s.isFatiha ? "1:1-1:7" : `${s.surah}:${s.fromAyah}-${s.surah}:${s.toAyah}`));
-  const where = passages.map((s) => (s.isFatiha ? "Al-Fatiha" : `${SURAH_NAMES[s.surah]} ${rangeLabel(s.surah, s.fromAyah, s.toAyah)}`)).join(", ");
   const alreadyShared = shared && shared.text === body;
 
-  if (ranges.length === 0) return null;
+  if (passages.length === 0) return null;
 
-  async function share() {
+  function open() {
     if (body.length < MIN_SHARE) {
       Alert.alert("Write a little more first", "A reflection needs at least a few words to be shared.");
       return;
     }
-    Alert.alert(
-      "Share with the community?",
-      `Your reflection will be posted publicly on QuranReflect${name ? ` as ${name}` : " under your Quran ID name"}, on ${where}.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Share",
-          onPress: async () => {
-            setBusy(true);
-            try {
-              const r = await shareReflection(body, ranges, true);
-              if (!r) return; // sign-in cancelled
-              onShared({ text: body, noteId: r.noteId, published: r.published, status: r.status, at: new Date().toISOString() });
-              Haptics.notificationAsync(r.published ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
-              if (!r.published) {
-                Alert.alert(
-                  "Saved, not yet public",
-                  "Your reflection was saved to your Quran.com notes, but publishing it to QuranReflect didn't complete. You can publish it from Quran.com.",
-                );
-              }
-            } catch (e) {
-              Alert.alert("Couldn't share", (e as Error).message || "Please try again.");
-            } finally {
-              setBusy(false);
-            }
-          },
-        },
-      ],
-    );
+    Haptics.selectionAsync();
+    setPicking(true);
+  }
+
+  async function share(chosen: Segment[]) {
+    setPicking(false);
+    setBusy(true);
+    try {
+      const ranges = chosen.map((s) => (s.isFatiha ? "1:1-1:7" : `${s.surah}:${s.fromAyah}-${s.surah}:${s.toAyah}`));
+      const r = await shareReflection(body, ranges, true);
+      if (!r) return; // sign-in cancelled
+      onShared({ text: body, noteId: r.noteId, published: r.published, status: r.status, at: new Date().toISOString() });
+      Haptics.notificationAsync(r.published ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
+      if (!r.published) {
+        Alert.alert(
+          "Saved, not yet public",
+          "Your reflection was saved to your Quran.com notes, but publishing it to QuranReflect didn't complete. You can publish it from Quran.com.",
+        );
+      }
+    } catch (e) {
+      Alert.alert("Couldn't share", (e as Error).message || "Please try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -269,7 +263,7 @@ function ShareReflection({
           <Text style={styles.sharedText}>{shared.published ? "Shared with the community on QuranReflect" : "Saved to your Quran.com notes"}</Text>
         </View>
       ) : (
-        <PressScale style={[styles.shareButton, busy && { opacity: 0.6 }]} onPress={busy ? undefined : share} accessibilityRole="button">
+        <PressScale style={[styles.shareButton, busy && { opacity: 0.6 }]} onPress={busy ? undefined : open} accessibilityRole="button">
           {busy ? <ActivityIndicator color="white" /> : <SymbolView name="person.2.fill" tintColor="white" size={16} />}
           <Text style={styles.shareButtonText}>{busy ? "Sharing…" : "Share with the community"}</Text>
         </PressScale>
@@ -286,7 +280,106 @@ function ShareReflection({
           </Text>
         )}
       </Text>
+      <ShareSheet
+        visible={picking}
+        body={body}
+        passages={passages}
+        name={name}
+        onCancel={() => setPicking(false)}
+        onShare={share}
+      />
     </View>
+  );
+}
+
+/**
+ * The share step, as an iOS page sheet (swipe down to cancel): the reflection, the recited surahs to attach it to
+ * (all ticked to start; at least one), and who it will be posted as.
+ */
+function ShareSheet({
+  visible,
+  body,
+  passages,
+  name,
+  onCancel,
+  onShare,
+}: {
+  visible: boolean;
+  body: string;
+  passages: Segment[];
+  name: string | null | undefined;
+  onCancel: () => void;
+  onShare: (chosen: Segment[]) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [chosen, setChosen] = useState<boolean[]>(() => passages.map(() => true));
+  useEffect(() => {
+    if (visible) setChosen(passages.map(() => true));
+  }, [visible, passages.length]);
+  const picked = passages.filter((_, i) => chosen[i]);
+  const label = (s: Segment) => (s.isFatiha ? "Al-Fatiha 1–7" : `${SURAH_NAMES[s.surah]} ${rangeLabel(s.surah, s.fromAyah, s.toAyah)}`);
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onCancel}>
+      <View style={[styles.pickSheet, { paddingBottom: insets.bottom + 20 }]}>
+        <View style={styles.sheetBar}>
+          <Pressable onPress={onCancel} hitSlop={14}>
+            <Text style={styles.sheetCancel}>Cancel</Text>
+          </Pressable>
+          <Text style={styles.pickTitle}>Share with the community</Text>
+          <View style={{ width: 52 }} />
+        </View>
+        <ScrollView contentContainerStyle={{ padding: 22, gap: 22 }}>
+          <View style={styles.pickQuote}>
+            <Text style={styles.pickQuoteText} numberOfLines={8}>
+              {body}
+            </Text>
+          </View>
+
+          <View style={{ gap: 8 }}>
+            <Text style={styles.rakahLabel}>Attach to</Text>
+            {passages.map((s, i) => (
+              <PressScale
+                key={i}
+                scale={0.985}
+                style={[styles.pickRow, chosen[i] && styles.pickRowOn]}
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  setChosen((c) => c.map((v, j) => (j === i ? !v : v)));
+                }}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: !!chosen[i] }}
+              >
+                <SymbolView
+                  name={chosen[i] ? "checkmark.circle.fill" : "circle"}
+                  tintColor={chosen[i] ? colors.accentLight : colors.muted}
+                  size={22}
+                />
+                <Text style={styles.pickRowText}>{label(s)}</Text>
+              </PressScale>
+            ))}
+            <Text style={styles.shareHint}>Others reading reflections on these ayahs will see yours.</Text>
+          </View>
+        </ScrollView>
+        <View style={{ paddingHorizontal: 22, gap: 10 }}>
+          <PressScale
+            style={[styles.shareButton, picked.length === 0 && { opacity: 0.4 }]}
+            onPress={picked.length === 0 ? undefined : () => onShare(picked)}
+            accessibilityRole="button"
+          >
+            <SymbolView name="paperplane.fill" tintColor="white" size={16} />
+            <Text style={styles.shareButtonText}>Share publicly</Text>
+          </PressScale>
+          <Text style={styles.shareHint}>
+            {name
+              ? `Posted on QuranReflect as ${name}.`
+              : name === ""
+                ? "Posted on QuranReflect under your Quran ID."
+                : "You'll sign in with Quran ID first. It's posted on QuranReflect under your name."}
+          </Text>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -500,7 +593,6 @@ function ReflectionSheet({
   /** How far the panel is dragged down, in points. */
   const drag = useSharedValue(0);
   const closing = useRef(false);
-  const atTop = useRef(true);
 
   useEffect(() => {
     p.value = withSpring(1, OPEN_SPRING);
@@ -526,13 +618,13 @@ function ReflectionSheet({
     setTimeout(onClosed, ms);
   }
 
-  // Drags down from the header, or from the text once it's scrolled to the top, move the panel; anything else
-  // scrolls the text as usual.
+  // The header (grabber, passage, Done) drags the panel directly: nothing else wants those touches.
   const pan = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (_, g) => atTop.current && g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx) * 1.4,
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 4,
       onPanResponderMove: (_, g) => {
-        // Past the top it follows the finger; pulled up, it resists.
+        // Down it follows the finger; pulled up, it resists.
         drag.value = g.dy > 0 ? g.dy : g.dy / 6;
       },
       onPanResponderRelease: (_, g) => {
@@ -544,6 +636,18 @@ function ReflectionSheet({
       },
     }),
   ).current;
+
+  // In the text, iOS's own scroll view owns the drag. Pulled down past the top, its overscroll moves the panel
+  // with the finger, and letting go far or fast enough dismisses it: the same feel as the header, natively.
+  function onTextScroll(y: number) {
+    if (closing.current) return;
+    drag.value = y < 0 ? -y : 0;
+  }
+  function onTextRelease(y: number, velocityY: number) {
+    if (y < -SWIPE_DISMISS_PX * 0.6 || (y < -12 && velocityY < -SWIPE_DISMISS_VELOCITY * 1.5)) {
+      swipeAway(Math.max(1, -velocityY));
+    }
+  }
 
   const backdrop = useAnimatedStyle(() => ({
     opacity:
@@ -575,28 +679,30 @@ function ReflectionSheet({
       <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close">
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: "black" }, backdrop]} />
       </Pressable>
-      <Animated.View style={[styles.panel, panel]} {...pan.panHandlers}>
+      <Animated.View style={[styles.panel, panel]}>
         <Animated.View style={[StyleSheet.absoluteFill, { padding: 14 }, preview]} pointerEvents="none">
           <Text style={styles.reflectionText} numberOfLines={4}>
             {r.excerpt}
           </Text>
         </Animated.View>
         <Animated.View style={[{ width: to.width, height: to.height }, full]}>
-          <View style={styles.grabber} />
-          <View style={styles.sheetBar}>
-            <Text style={styles.sheetPassage}>
-              {SURAH_NAMES[s.surah]} {rangeLabel(s.surah, s.fromAyah, s.toAyah)}
-            </Text>
-            <Pressable onPress={close} hitSlop={14}>
-              <Text style={styles.sheetDone}>Done</Text>
-            </Pressable>
+          <View {...pan.panHandlers}>
+            <View style={styles.grabber} />
+            <View style={styles.sheetBar}>
+              <Text style={styles.sheetPassage}>
+                {SURAH_NAMES[s.surah]} {rangeLabel(s.surah, s.fromAyah, s.toAyah)}
+              </Text>
+              <Pressable onPress={close} hitSlop={14}>
+                <Text style={styles.sheetDone}>Done</Text>
+              </Pressable>
+            </View>
           </View>
           <ScrollView
             contentContainerStyle={{ padding: 22, paddingBottom: 32 }}
+            alwaysBounceVertical
             scrollEventThrottle={16}
-            onScroll={(e) => {
-              atTop.current = e.nativeEvent.contentOffset.y <= 0;
-            }}
+            onScroll={(e) => onTextScroll(e.nativeEvent.contentOffset.y)}
+            onScrollEndDrag={(e) => onTextRelease(e.nativeEvent.contentOffset.y, e.nativeEvent.velocity?.y ?? 0)}
           >
             <Text style={styles.sheetAuthor}>
               {r.author.name}
@@ -674,6 +780,14 @@ const styles = StyleSheet.create({
   sharedText: { color: colors.accentLight, fontSize: 15, fontWeight: "600" },
   shareHint: { color: colors.muted, fontSize: 13, textAlign: "center" },
   shareLink: { color: colors.accentLight },
+  pickSheet: { flex: 1, backgroundColor: colors.bg },
+  pickTitle: { color: colors.cream, fontSize: 16, fontWeight: "600" },
+  sheetCancel: { color: colors.accentLight, fontSize: 17, width: 52 },
+  pickQuote: { borderLeftWidth: 3, borderColor: colors.accent, paddingLeft: 14, paddingVertical: 4 },
+  pickQuoteText: { color: colors.creamSoft, fontSize: 16.5, lineHeight: 25 },
+  pickRow: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.card, borderRadius: 14, padding: 15 },
+  pickRowOn: { backgroundColor: colors.cardHi },
+  pickRowText: { color: colors.cream, fontSize: 16.5, flex: 1 },
   community: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line, marginTop: 14, paddingTop: 16, gap: 10 },
   communityHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
   communityTitle: { color: colors.accentLight, fontSize: 14, fontWeight: "600" },

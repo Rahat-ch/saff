@@ -8,10 +8,12 @@ module.exports = {
   // The Control Center control is gated to iOS 18 in Swift.
   deploymentTarget: "17.0",
   colors: {
-    $widgetBackground: "#0f1a17",
-    $accent: "#2f7d62",
-    saffBackground: "#0f1a17",
-    saffCream: "#f3ead3",
-    saffAccent: "#2f7d62",
+    // Mihrab, Saff's default appearance: the widget doesn't follow the in-app choice.
+    $widgetBackground: "#0C1D17",
+    $accent: "#E9C68D",
+    saffBackground: "#0C1D17",
+    saffCream: "#FFF9E9",
+    saffAccent: "#EACD9C",
+    saffButtonText: "#152E23",
   },
 };

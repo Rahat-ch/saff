@@ -2,14 +2,14 @@
   "expo": {
     "name": "Saff",
     "slug": "saff",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.rahatcodes.saff",
-      "buildNumber": "5",
+      "buildNumber": "6",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       },
@@ -45,9 +45,9 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
-          "imageWidth": 140,
+          "imageWidth": 120,
           "resizeMode": "contain",
-          "backgroundColor": "#0f1a17"
+          "backgroundColor": "#0C1D17"
         }
       ],
       "./plugins/with-ort.js"

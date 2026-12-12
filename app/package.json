@@ -4,7 +4,6 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/amiri": "^0.4.1",
-    "@expo-google-fonts/dm-serif-display": "^0.4.2",
     "@tilawa/core": "^2.4.0",
     "expo": "~58.1.2",
     "expo-audio": "~58.0.12",

@@ -3,3 +3,4 @@ node_modules/
 *.onnx
 recordings/
 .dev.vars
+docs/design/*.png

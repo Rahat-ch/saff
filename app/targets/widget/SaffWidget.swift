@@ -48,7 +48,7 @@ struct SaffWidgetView: View {
       HStack(spacing: 16) {
         VStack(alignment: .leading, spacing: 6) {
           Text("Saff")
-            .font(.system(.title, design: .serif).weight(.semibold))
+            .font(.custom("Baskerville", size: 28, relativeTo: .title))
             .foregroundStyle(Color("saffCream"))
           Text("Record the prayer. See which ayahs the imam recited.")
             .font(.caption)
@@ -62,7 +62,7 @@ struct SaffWidgetView: View {
     default:
       VStack(alignment: .leading, spacing: 0) {
         Text("Saff")
-          .font(.system(.title2, design: .serif).weight(.semibold))
+          .font(.custom("Baskerville", size: 22, relativeTo: .title2))
           .foregroundStyle(Color("saffCream"))
         Spacer(minLength: 0)
         StartButton(large: false)
@@ -85,7 +85,7 @@ struct StartButton: View {
         Text("Start prayer")
           .font(.subheadline.weight(.semibold))
       }
-      .foregroundStyle(Color("saffCream"))
+      .foregroundStyle(Color("saffButtonText"))
       .frame(width: 112, height: 112)
       .background(Color("saffAccent"), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     } else {
@@ -94,7 +94,7 @@ struct StartButton: View {
         Text("Start prayer")
       }
       .font(.subheadline.weight(.semibold))
-      .foregroundStyle(Color("saffCream"))
+      .foregroundStyle(Color("saffButtonText"))
       .padding(.vertical, 10)
       .frame(maxWidth: .infinity)
       .background(Color("saffAccent"), in: Capsule())

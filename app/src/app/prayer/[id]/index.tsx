@@ -30,21 +30,26 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { passage, reflections, type Passage, type Reflection, type Reflections, type Segment } from "../../api";
-import { usePrayers } from "../../prayers";
-import { newShareId, shareReflection, shareStatus, signOut, useQuranId } from "../../quranId";
-import { audioFile, type Prayer } from "../../store";
-import { prayerMenu, renamePrayer } from "../../prayerActions";
-import { SURAH_NAMES, clock, prayerTitle, rangeLabel } from "../../surahs";
-import { colors, fonts } from "../../theme";
-import { EASE_OUT, PressScale, Skeleton } from "../../ui";
+import { passage, reflections, type Passage, type Reflection, type Reflections, type Segment } from "../../../api";
+import { usePrayers } from "../../../prayers";
+import { useReflection } from "../../../reflection";
+import { ayahHref } from "../../../steps";
+import { newShareId, shareReflection, shareStatus, signOut, useQuranId } from "../../../quranId";
+import { audioFile, type Prayer } from "../../../store";
+import { prayerMenu, renamePrayer } from "../../../prayerActions";
+import { SURAH_NAMES, clock, prayerTitle, rangeLabel } from "../../../surahs";
+import { fonts, makeStyles, useTheme } from "../../../theme";
+import { EASE_OUT, PressScale, Skeleton } from "../../../ui";
 
 export default function PrayerDetail() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { prayers, analyze, update, remove, progress } = usePrayers();
   const prayer = prayers.find((p) => p.id === id);
-  const [reflection, setReflection] = useState(prayer?.reflection ?? "");
+  const draft = useReflection(id);
+  const reflection = draft.text;
   const scroll = useRef<ScrollViewInstance>(null);
 
   if (!prayer) return null;
@@ -52,16 +57,13 @@ export default function PrayerDetail() {
   const rakahs = prayer.result?.rakahs ?? [];
   const recited = rakahs.flatMap((r) => r.segments.filter((s) => !s.isFatiha));
 
-  async function saveReflection() {
-    if (!prayer || reflection === (prayer.reflection ?? "")) return;
-    await update({ ...prayer, reflection });
-  }
-
   function goBack() {
     router.canGoBack() ? router.back() : router.replace("/");
   }
 
   let cardIndex = 0;
+  // Each recited passage's place among them, for links to the focused ayah view.
+  let recitedIndex = 0;
 
   return (
     <ScrollView
@@ -74,18 +76,18 @@ export default function PrayerDetail() {
     >
       <View style={styles.topBar}>
         <Pressable onPress={goBack} hitSlop={14} style={styles.back}>
-          <SymbolView name="chevron.left" tintColor={colors.accentLight} size={16} />
+          <SymbolView name="chevron.left" tintColor={colors.text} size={17} />
           <Text style={styles.backText}>Prayers</Text>
         </Pressable>
         <Pressable onPress={() => prayerMenu(prayer, { update, remove }, goBack)} hitSlop={14} accessibilityLabel="More">
-          <SymbolView name="ellipsis.circle" tintColor={colors.accentLight} size={22} />
+          <SymbolView name="ellipsis.circle" tintColor={colors.accent} size={22} />
         </Pressable>
       </View>
 
       <Animated.View entering={FadeInDown.duration(500).easing(EASE_OUT)}>
         <Pressable onPress={() => renamePrayer(prayer, { update })} style={styles.titleRow} accessibilityHint="Rename this prayer">
           <Text style={styles.title}>{prayerTitle(prayer)}</Text>
-          <SymbolView name="pencil" tintColor={colors.muted} size={16} style={{ marginTop: 14 }} />
+          <SymbolView name="pencil" tintColor={colors.textSoft} size={16} style={{ marginTop: 14 }} />
         </Pressable>
       </Animated.View>
       <Animated.Text entering={FadeInDown.delay(60).duration(500).easing(EASE_OUT)} style={styles.meta}>
@@ -102,7 +104,7 @@ export default function PrayerDetail() {
 
       {prayer.status === "error" && (
         <Animated.View entering={FadeIn} style={styles.notice}>
-          <SymbolView name="exclamationmark.circle" tintColor={colors.gold} size={22} />
+          <SymbolView name="exclamationmark.circle" tintColor={colors.danger} size={22} />
           <Text style={styles.noticeText}>Couldn't analyze this prayer. {prayer.error}</Text>
           <PressScale style={styles.smallButton} onPress={() => analyze(prayer)}>
             <Text style={styles.smallButtonText}>Try again</Text>
@@ -144,12 +146,12 @@ export default function PrayerDetail() {
             const delay = 180 + cardIndex++ * 90;
             return s.isFatiha ? (
               <Animated.View key={i} entering={FadeInDown.delay(delay).duration(450).easing(EASE_OUT)} style={styles.fatiha}>
-                <SymbolView name="book.pages" tintColor={colors.muted} size={14} />
+                <SymbolView name="book.pages" tintColor={colors.textSoft} size={14} />
                 <Text style={styles.fatihaText}>Al-Fatiha · {clock(s.startSec)}</Text>
               </Animated.View>
             ) : (
               <Animated.View key={i} entering={FadeInDown.delay(delay).duration(500).easing(EASE_OUT)}>
-                <SegmentCard segment={s} />
+                <SegmentCard segment={s} prayerId={prayer.id} seg={recitedIndex++} />
               </Animated.View>
             );
           })}
@@ -158,15 +160,16 @@ export default function PrayerDetail() {
 
       {prayer.status === "done" && (
         <Animated.View entering={FadeInDown.delay(300 + cardIndex * 90).duration(500)} style={styles.reflectBox}>
-          <Text style={styles.rakahLabel}>Reflection</Text>
+          <Text style={styles.reflectTitle}>Prayer reflection</Text>
           <TextInput
             style={styles.input}
             multiline
             placeholder="What stayed with you from this prayer?"
-            placeholderTextColor={colors.muted}
+            placeholderTextColor={colors.textSoft}
             value={reflection}
-            onChangeText={setReflection}
-            onBlur={saveReflection}
+            onChangeText={draft.onChange}
+            onBlur={draft.flush}
+            accessibilityLabel="Prayer reflection"
             // The box is the last thing on the page: once the keyboard is up, scroll it into view.
             onFocus={() => setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 300)}
           />
@@ -174,7 +177,10 @@ export default function PrayerDetail() {
             text={reflection}
             segments={rakahs.flatMap((r) => r.segments)}
             shared={prayer.shared}
-            onShared={(shared) => update({ ...prayer, reflection, shared })}
+            onShared={(shared) => {
+              draft.flush();
+              update({ ...prayer, reflection, shared });
+            }}
           />
         </Animated.View>
       )}
@@ -183,12 +189,12 @@ export default function PrayerDetail() {
       <View style={{ flexGrow: 1, minHeight: 32 }} />
       {audioFile(prayer).exists ? (
         <Pressable onPress={() => Sharing.shareAsync(audioFile(prayer).uri)} style={styles.share} hitSlop={10}>
-          <SymbolView name="square.and.arrow.up" tintColor={colors.muted} size={15} />
+          <SymbolView name="square.and.arrow.up" tintColor={colors.textSoft} size={15} />
           <Text style={styles.shareText}>Share the recording</Text>
         </Pressable>
       ) : (
         <View style={styles.share}>
-          <SymbolView name="lock.shield" tintColor={colors.muted} size={15} />
+          <SymbolView name="lock.shield" tintColor={colors.textSoft} size={15} />
           <Text style={styles.shareText}>The recording was deleted once the ayahs were found.</Text>
         </View>
       )}
@@ -214,6 +220,8 @@ function ShareReflection({
   shared?: Prayer["shared"];
   onShared: (shared: NonNullable<Prayer["shared"]>) => void;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const name = useQuranId();
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -293,7 +301,7 @@ function ShareReflection({
         <View style={styles.sharedRow}>
           <SymbolView
             name={shared.published ? "checkmark.circle.fill" : shared.status === "pending" ? "paperplane.fill" : "tray.and.arrow.down"}
-            tintColor={colors.accentLight}
+            tintColor={colors.accent}
             size={18}
           />
           <Text style={styles.sharedText}>
@@ -306,7 +314,7 @@ function ShareReflection({
         </View>
       ) : (
         <PressScale style={[styles.shareButton, busy && { opacity: 0.6 }]} onPress={busy ? undefined : open} accessibilityRole="button">
-          {busy ? <ActivityIndicator color="white" /> : <SymbolView name="person.2.fill" tintColor="white" size={16} />}
+          {busy ? <ActivityIndicator color={colors.buttonText} /> : <SymbolView name="person.2.fill" tintColor={colors.buttonText} size={16} />}
           <Text style={styles.shareButtonText}>{busy ? "Sharing…" : "Share with the community"}</Text>
         </PressScale>
       )}
@@ -357,6 +365,8 @@ function ShareSheet({
   onShare: (chosen: Segment[]) => void;
   onClosed: () => void;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const [chosen, setChosen] = useState<boolean[]>(() => passages.map(() => true));
   useEffect(() => {
@@ -404,7 +414,7 @@ function ShareSheet({
               >
                 <SymbolView
                   name={chosen[i] ? "checkmark.circle.fill" : "circle"}
-                  tintColor={chosen[i] ? colors.accentLight : colors.muted}
+                  tintColor={chosen[i] ? colors.accent : colors.textSoft}
                   size={22}
                 />
                 <Text style={styles.pickRowText}>{label(s)}</Text>
@@ -419,7 +429,7 @@ function ShareSheet({
             onPress={picked.length === 0 ? undefined : () => onShare(picked)}
             accessibilityRole="button"
           >
-            <SymbolView name="paperplane.fill" tintColor="white" size={16} />
+            <SymbolView name="paperplane.fill" tintColor={colors.buttonText} size={16} />
             <Text style={styles.shareButtonText}>Share publicly</Text>
           </PressScale>
           <Text style={styles.shareHint}>
@@ -437,11 +447,13 @@ function ShareSheet({
 
 /** Recognition runs on the phone: a real progress bar through the recording. */
 function Analyzing({ fraction, durationSec }: { fraction?: number; durationSec: number }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const started = fraction !== undefined;
   const f = fraction ?? 0;
   return (
     <Animated.View entering={FadeIn} exiting={FadeOut} style={styles.analyzing}>
-      <SymbolView name="waveform" tintColor={colors.accentLight} size={34} animationSpec={{ effect: { type: "pulse" }, repeating: true }} />
+      <SymbolView name="waveform" tintColor={colors.accent} size={34} animationSpec={{ effect: { type: "pulse" }, repeating: true }} />
       <Text style={styles.noticeText}>{started ? "Finding each ayah…" : "Getting ready…"}</Text>
       <View style={styles.bar}>
         <View style={[styles.barFill, { width: `${Math.round(f * 100)}%` }]} />
@@ -458,7 +470,9 @@ function Analyzing({ fraction, durationSec }: { fraction?: number; durationSec: 
   );
 }
 
-function SegmentCard({ segment: s }: { segment: Segment }) {
+function SegmentCard({ segment: s, prayerId, seg }: { segment: Segment; prayerId: string; seg: number }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [data, setData] = useState<Passage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(true);
@@ -489,7 +503,7 @@ function SegmentCard({ segment: s }: { segment: Segment }) {
             {data.surah.nameArabic}
           </Animated.Text>
         )}
-        <SymbolView name={open ? "chevron.up" : "chevron.down"} tintColor={colors.muted} size={13} style={{ marginLeft: 10 }} />
+        <SymbolView name={open ? "chevron.up" : "chevron.down"} tintColor={colors.textSoft} size={13} style={{ marginLeft: 10 }} />
       </PressScale>
 
       {open && !data && !error && (
@@ -503,13 +517,20 @@ function SegmentCard({ segment: s }: { segment: Segment }) {
       {open &&
         data?.verses.map((v, i) => (
           <Animated.View key={v.key} entering={FadeIn.delay(i * 40).duration(400)} style={styles.verse}>
-            <Text style={styles.arabic}>
-              {v.textUthmani} <Text style={styles.ayahNum}>﴿{v.ayah}﴾</Text>
-            </Text>
-            <Text style={styles.translation}>
-              <Text style={styles.ayahNumEn}>{v.ayah}. </Text>
-              {v.translation}
-            </Text>
+            <PressScale
+              scale={0.985}
+              onPress={() => router.push(ayahHref(prayerId, seg, v.ayah))}
+              accessibilityRole="button"
+              accessibilityHint="Opens this ayah on its own, with your reflection"
+            >
+              <Text style={styles.arabic}>
+                {v.textUthmani} <Text style={styles.ayahNum}>﴿{v.ayah}﴾</Text>
+              </Text>
+              <Text style={styles.translation}>
+                <Text style={styles.ayahNumEn}>{v.ayah}. </Text>
+                {v.translation}
+              </Text>
+            </PressScale>
           </Animated.View>
         ))}
       {open && data && <CommunityReflections segment={s} />}
@@ -522,6 +543,8 @@ function SegmentCard({ segment: s }: { segment: Segment }) {
  * or there's no signal and no earlier copy.
  */
 function CommunityReflections({ segment: s }: { segment: Segment }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [data, setData] = useState<Reflections | null>(null);
   const [shown, setShown] = useState<{
     reflection: Reflection;
@@ -551,11 +574,11 @@ function CommunityReflections({ segment: s }: { segment: Segment }) {
         accessibilityRole="button"
         accessibilityState={{ expanded }}
       >
-        <SymbolView name="person.2" tintColor={colors.accentLight} size={15} />
+        <SymbolView name="person.2" tintColor={colors.accent} size={15} />
         <Text style={[styles.communityTitle, { flex: 1 }]}>
           {expanded ? "Others' reflections" : "See others' reflections"}
         </Text>
-        <SymbolView name={expanded ? "chevron.up" : "chevron.down"} tintColor={colors.accentLight} size={12} />
+        <SymbolView name={expanded ? "chevron.up" : "chevron.down"} tintColor={colors.accent} size={12} />
       </PressScale>
       {expanded &&
         data.reflections.map((r) => (
@@ -589,7 +612,7 @@ function CommunityReflections({ segment: s }: { segment: Segment }) {
               </Text>
               {r.likes > 0 && (
                 <View style={styles.likes}>
-                  <SymbolView name="heart" tintColor={colors.muted} size={12} />
+                  <SymbolView name="heart" tintColor={colors.textSoft} size={12} />
                   <Text style={styles.reflectionAuthor}>{r.likes}</Text>
                 </View>
               )}
@@ -633,6 +656,8 @@ function ReflectionSheet({
   passage: Segment;
   onClosed: () => void;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const win = useWindowDimensions();
   const to: Rect = {
@@ -770,9 +795,9 @@ function ReflectionSheet({
               {r.body ?? r.excerpt}
             </Text>
             <View style={styles.sheetStats}>
-              <SymbolView name="heart" tintColor={colors.muted} size={13} />
+              <SymbolView name="heart" tintColor={colors.textSoft} size={13} />
               <Text style={styles.sheetMeta}>{r.likes}</Text>
-              <SymbolView name="bubble.left" tintColor={colors.muted} size={13} style={{ marginLeft: 12 }} />
+              <SymbolView name="bubble.left" tintColor={colors.textSoft} size={13} style={{ marginLeft: 12 }} />
               <Text style={styles.sheetMeta}>{r.comments}</Text>
             </View>
             <Text style={styles.communityCredit}>Shared on QuranReflect by Quran Foundation</Text>
@@ -783,38 +808,39 @@ function ReflectionSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((c) => ({
   topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   back: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 8, alignSelf: "flex-start" },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 10, alignSelf: "flex-start" },
-  backText: { color: colors.accentLight, fontSize: 17 },
-  title: { color: colors.cream, fontSize: 38, fontFamily: fonts.display, marginTop: 10 },
-  meta: { color: colors.muted, fontSize: 14, marginTop: 2 },
-  analyzing: { alignItems: "center", gap: 12, marginTop: 40, backgroundColor: colors.card, borderRadius: 20, padding: 24 },
-  bar: { alignSelf: "stretch", height: 6, borderRadius: 3, backgroundColor: colors.cardHi, overflow: "hidden" },
-  barFill: { height: 6, borderRadius: 3, backgroundColor: colors.accentLight },
-  notice: { alignItems: "flex-start", gap: 10, marginTop: 24, backgroundColor: colors.card, borderRadius: 16, padding: 18 },
-  noticeText: { color: colors.cream, fontSize: 16 },
-  empty: { color: colors.muted, fontSize: 15, marginTop: 24, lineHeight: 22 },
+  backText: { color: c.text, fontSize: 17 },
+  title: { color: c.text, fontSize: 40, fontFamily: fonts.display, marginTop: 10 },
+  reflectTitle: { color: c.text, fontSize: 26, fontFamily: fonts.display, marginBottom: 12 },
+  meta: { color: c.textSoft, fontSize: 14, marginTop: 2 },
+  analyzing: { alignItems: "center", gap: 12, marginTop: 40, backgroundColor: c.surface, borderRadius: 20, padding: 24 },
+  bar: { alignSelf: "stretch", height: 6, borderRadius: 3, backgroundColor: c.surfaceHi, overflow: "hidden" },
+  barFill: { height: 6, borderRadius: 3, backgroundColor: c.accent },
+  notice: { alignItems: "flex-start", gap: 10, marginTop: 24, backgroundColor: c.surface, borderRadius: 16, padding: 18 },
+  noticeText: { color: c.text, fontSize: 16 },
+  empty: { color: c.textSoft, fontSize: 15, marginTop: 24, lineHeight: 22 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 18 },
-  chip: { backgroundColor: "rgba(108,195,160,0.12)", borderRadius: 999, paddingVertical: 6, paddingHorizontal: 12 },
-  chipText: { color: colors.accentLight, fontSize: 13, fontWeight: "600" },
-  smallButton: { backgroundColor: colors.accent, paddingVertical: 11, paddingHorizontal: 20, borderRadius: 999, alignSelf: "flex-start" },
-  smallButtonText: { color: "white", fontWeight: "600", fontSize: 15 },
+  chip: { backgroundColor: c.accentWash, borderRadius: 999, paddingVertical: 6, paddingHorizontal: 12 },
+  chipText: { color: c.accent, fontSize: 13, fontWeight: "600" },
+  smallButton: { backgroundColor: c.button, paddingVertical: 11, paddingHorizontal: 20, borderRadius: 999, alignSelf: "flex-start" },
+  smallButtonText: { color: c.buttonText, fontWeight: "600", fontSize: 15 },
   rakah: { marginTop: 30 },
-  rakahLabel: { color: colors.muted, fontSize: 12, letterSpacing: 1.4, textTransform: "uppercase", marginBottom: 10, fontWeight: "600" },
+  rakahLabel: { color: c.textSoft, fontSize: 12, letterSpacing: 1.4, textTransform: "uppercase", marginBottom: 10, fontWeight: "600" },
   fatiha: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10, paddingLeft: 2 },
-  fatihaText: { color: colors.muted, fontSize: 15 },
-  card: { backgroundColor: colors.card, borderRadius: 18, padding: 18, marginBottom: 12, overflow: "hidden" },
+  fatihaText: { color: c.textSoft, fontSize: 15 },
+  card: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: 18, padding: 18, marginBottom: 12, overflow: "hidden" },
   cardHead: { flexDirection: "row", alignItems: "center" },
-  surah: { color: colors.cream, fontSize: 22, fontFamily: fonts.display },
-  surahArabic: { color: colors.cream, fontSize: 26, fontFamily: fonts.arabicBold },
-  cardMeta: { color: colors.muted, fontSize: 13, marginTop: 2 },
-  verse: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line, paddingTop: 16, paddingBottom: 6, marginTop: 14 },
-  arabic: { color: colors.cream, fontSize: 26, lineHeight: 52, textAlign: "right", writingDirection: "rtl", fontFamily: fonts.arabic },
-  ayahNum: { color: colors.accentLight, fontSize: 20 },
-  translation: { color: colors.creamSoft, fontSize: 15.5, lineHeight: 23, marginTop: 6 },
-  ayahNumEn: { color: colors.muted },
+  surah: { color: c.text, fontSize: 24, fontFamily: fonts.display },
+  surahArabic: { color: c.text, fontSize: 26, fontFamily: fonts.arabicBold },
+  cardMeta: { color: c.textSoft, fontSize: 13, marginTop: 2 },
+  verse: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line, paddingTop: 16, paddingBottom: 6, marginTop: 14 },
+  arabic: { color: c.text, fontSize: 28, lineHeight: 56, textAlign: "right", writingDirection: "rtl", fontFamily: fonts.arabic },
+  ayahNum: { color: c.accent, fontSize: 20 },
+  translation: { color: c.text, fontSize: 17, lineHeight: 25, marginTop: 6, fontFamily: fonts.display },
+  ayahNumEn: { color: c.textSoft },
   reflectBox: { marginTop: 30 },
   shareBox: { marginTop: 14, gap: 10 },
   shareButton: {
@@ -822,35 +848,35 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 9,
-    backgroundColor: colors.accent,
+    backgroundColor: c.button,
     borderRadius: 999,
     paddingVertical: 13,
     paddingHorizontal: 20,
   },
-  shareButtonText: { color: "white", fontWeight: "600", fontSize: 16 },
+  shareButtonText: { color: c.buttonText, fontWeight: "600", fontSize: 16 },
   sharedRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
-  sharedText: { color: colors.accentLight, fontSize: 15, fontWeight: "600", flex: 1 },
-  shareHint: { color: colors.muted, fontSize: 13, textAlign: "center" },
-  shareLink: { color: colors.accentLight },
-  pickSheet: { flex: 1, backgroundColor: colors.bg },
-  pickTitle: { color: colors.cream, fontSize: 16, fontWeight: "600" },
-  sheetCancel: { color: colors.accentLight, fontSize: 17, width: 52 },
-  pickQuote: { borderLeftWidth: 3, borderColor: colors.accent, paddingLeft: 14, paddingVertical: 4 },
-  pickQuoteText: { color: colors.creamSoft, fontSize: 16.5, lineHeight: 25 },
-  pickRow: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.card, borderRadius: 14, padding: 15 },
-  pickRowOn: { backgroundColor: colors.cardHi },
-  pickRowText: { color: colors.cream, fontSize: 16.5, flex: 1 },
-  community: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line, marginTop: 14, paddingTop: 16, gap: 10 },
+  sharedText: { color: c.accent, fontSize: 15, fontWeight: "600", flex: 1 },
+  shareHint: { color: c.textSoft, fontSize: 13, textAlign: "center" },
+  shareLink: { color: c.accent },
+  pickSheet: { flex: 1, backgroundColor: c.bg },
+  pickTitle: { color: c.text, fontSize: 16, fontWeight: "600" },
+  sheetCancel: { color: c.accent, fontSize: 17, width: 52 },
+  pickQuote: { borderLeftWidth: 3, borderColor: c.accent, paddingLeft: 14, paddingVertical: 4 },
+  pickQuoteText: { color: c.textSoft, fontSize: 16.5, lineHeight: 25 },
+  pickRow: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: c.surface, borderRadius: 14, padding: 15 },
+  pickRowOn: { backgroundColor: c.surfaceHi },
+  pickRowText: { color: c.text, fontSize: 16.5, flex: 1 },
+  community: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line, marginTop: 14, paddingTop: 16, gap: 10 },
   communityHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
-  communityTitle: { color: colors.accentLight, fontSize: 14, fontWeight: "600" },
-  reflection: { backgroundColor: colors.cardHi, borderRadius: 14, padding: 14, gap: 8 },
-  reflectionText: { color: colors.creamSoft, fontSize: 14.5, lineHeight: 21 },
+  communityTitle: { color: c.accent, fontSize: 14, fontWeight: "600" },
+  reflection: { backgroundColor: c.surfaceHi, borderRadius: 14, padding: 14, gap: 8 },
+  reflectionText: { color: c.textSoft, fontSize: 14.5, lineHeight: 21 },
   reflectionMeta: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
-  reflectionAuthor: { color: colors.muted, fontSize: 12.5, flexShrink: 1 },
+  reflectionAuthor: { color: c.textSoft, fontSize: 12.5, flexShrink: 1 },
   likes: { flexDirection: "row", alignItems: "center", gap: 4 },
-  communityCredit: { color: colors.muted, fontSize: 11.5, marginTop: 2 },
-  panel: { position: "absolute", backgroundColor: colors.cardHi, overflow: "hidden" },
-  grabber: { alignSelf: "center", width: 38, height: 5, borderRadius: 3, backgroundColor: colors.line, marginTop: 8 },
+  communityCredit: { color: c.textSoft, fontSize: 11.5, marginTop: 2 },
+  panel: { position: "absolute", backgroundColor: c.surfaceHi, overflow: "hidden" },
+  grabber: { alignSelf: "center", width: 38, height: 5, borderRadius: 3, backgroundColor: c.line, marginTop: 8 },
   sheetBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -859,15 +885,15 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
+    borderColor: c.line,
   },
-  sheetPassage: { color: colors.muted, fontSize: 14, fontWeight: "600" },
-  sheetDone: { color: colors.accentLight, fontSize: 17, fontWeight: "600" },
-  sheetAuthor: { color: colors.cream, fontSize: 24, fontFamily: fonts.display },
-  sheetMeta: { color: colors.muted, fontSize: 13.5 },
-  sheetBody: { color: colors.creamSoft, fontSize: 17, lineHeight: 27, marginTop: 20 },
+  sheetPassage: { color: c.textSoft, fontSize: 14, fontWeight: "600" },
+  sheetDone: { color: c.accent, fontSize: 17, fontWeight: "600" },
+  sheetAuthor: { color: c.text, fontSize: 24, fontFamily: fonts.display },
+  sheetMeta: { color: c.textSoft, fontSize: 13.5 },
+  sheetBody: { color: c.textSoft, fontSize: 17, lineHeight: 27, marginTop: 20 },
   sheetStats: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 24, marginBottom: 10 },
-  input: { backgroundColor: colors.card, color: colors.cream, borderRadius: 16, padding: 16, minHeight: 120, fontSize: 16, lineHeight: 22, textAlignVertical: "top" },
+  input: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, color: c.text, borderRadius: 16, padding: 16, minHeight: 120, fontSize: 16, lineHeight: 22, textAlignVertical: "top" },
   share: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "center" },
-  shareText: { color: colors.muted, fontSize: 14 },
-});
+  shareText: { color: c.textSoft, fontSize: 14 },
+}));

@@ -1,28 +1,17 @@
-import { useEffect, useState } from "react";
-import { FlatList, Linking, StyleSheet, Switch, Text, View } from "react-native";
+import { useState } from "react";
+import { FlatList, Image, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { SymbolView } from "expo-symbols";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, {
-  Easing,
-  FadeIn,
-  FadeInDown,
-  LinearTransition,
-  interpolate,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown, LinearTransition } from "react-native-reanimated";
 import { usePrayers } from "../prayers";
 import { SETUP_BYTES, isReady, prepare } from "../recognizer";
 import type { Prayer } from "../store";
 import { confirmAudiblePrayer, prayerMenu } from "../prayerActions";
 import { MAX_LISTEN_MIN, SURAH_NAMES, prayerTitle } from "../surahs";
-import { colors, fonts } from "../theme";
-import { EASE_OUT, PressScale } from "../ui";
-import { useSetting } from "../settings";
+import { fonts, makeStyles, useTheme } from "../theme";
+import { EASE_OUT, PressScale, Wordmark } from "../ui";
 
 function summary(p: Prayer): string {
   if (p.status === "recording") return "Listening…";
@@ -35,9 +24,25 @@ function summary(p: Prayer): string {
   return names.length ? names.join(" · ") : "Al-Fatiha only";
 }
 
+/** "Today", "Yesterday", or a short date. */
+function day(d: Date): string {
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((start(new Date()) - start(d)) / 86400000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return d.toLocaleDateString(undefined, days < 7 ? { weekday: "long" } : { month: "short", day: "numeric" });
+}
+
 export default function Home() {
   const insets = useSafeAreaInsets();
+  const win = useWindowDimensions();
+  const theme = useTheme();
+  const { colors } = theme;
+  const styles = useStyles();
   const { prayers, start, recorderState, update, remove } = usePrayers();
+  const [ready, setReady] = useState(isReady);
+  // The artwork is the entrance; it stays short enough that Start prayer is on screen on small phones.
+  const artHeight = Math.round(Math.min(win.width * 0.98, win.height * 0.46));
 
   async function onStart() {
     if (recorderState.isRecording) return router.push("/listening");
@@ -45,91 +50,104 @@ export default function Home() {
   }
 
   return (
-    <View style={{ flex: 1 }}>
-      <LinearGradient colors={["#13261f", colors.bg]} style={StyleSheet.absoluteFill} end={{ x: 0.5, y: 0.45 }} />
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <FlatList
         data={prayers}
         keyExtractor={(p) => p.id}
-        contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 40, paddingHorizontal: 20 }}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 40 }}
         ListHeaderComponent={
           <View>
-            <Animated.Text entering={FadeInDown.duration(600).easing(EASE_OUT)} style={styles.title}>
-              Saff
-            </Animated.Text>
-            <Animated.Text entering={FadeInDown.delay(80).duration(600).easing(EASE_OUT)} style={styles.tagline}>
-              Hear, understand, and reflect on what the imam recites.
-            </Animated.Text>
+            <View style={{ height: artHeight }}>
+              <Animated.View entering={FadeIn.duration(700)} style={{ position: "absolute", inset: 0 }}>
+                <Image source={theme.art} style={{ width: "100%", height: "100%" }} resizeMode="cover" accessible={false} />
+              </Animated.View>
+              <LinearGradient
+                colors={[colors.bg + "00", colors.bg]}
+                locations={[0, 1]}
+                style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: artHeight * 0.42 }}
+              />
+              <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
+                <Wordmark />
+                <Pressable
+                  onPress={() => router.push("/settings")}
+                  hitSlop={10}
+                  style={styles.settingsButton}
+                  accessibilityRole="button"
+                  accessibilityLabel="Settings"
+                  accessibilityHint="Appearance, auto-stop and credits"
+                >
+                  <SymbolView name="slider.horizontal.3" tintColor={colors.text} size={20} />
+                </Pressable>
+              </View>
+            </View>
 
-            <Animated.View entering={FadeIn.delay(200).duration(700)} style={styles.hero}>
-              <StartButton recording={recorderState.isRecording} onPress={onStart} />
-              <Text style={[styles.hint, { marginTop: 26 }]}>
-                {recorderState.isRecording ? "Listening now · tap to return" : "Tap right before the takbir"}
-              </Text>
-              {!recorderState.isRecording && (
-                <Text style={[styles.hint, styles.subHint]}>
-                  Tarawih or Qiyam? Start a new one before each set of rak'ahs. Saff listens for up to {MAX_LISTEN_MIN} minutes.
-                </Text>
+            <View style={styles.hero}>
+              {ready ? (
+                <Animated.View entering={FadeIn.duration(500)} style={{ gap: 14 }}>
+                  <PressScale onPress={onStart} scale={0.97} style={styles.start} accessibilityRole="button">
+                    <SymbolView name="waveform" tintColor={colors.buttonText} size={20} />
+                    <Text style={styles.startText}>{recorderState.isRecording ? "Listening · return" : "Start prayer"}</Text>
+                  </PressScale>
+                  <Text style={styles.hint}>
+                    {recorderState.isRecording ? "Saff is listening now" : "Tap just before the takbir"}
+                  </Text>
+                  {!recorderState.isRecording && (
+                    <Text style={styles.subHint}>
+                      Tarawih or Qiyam? Start a new one before each set of rak'ahs. Saff listens for up to {MAX_LISTEN_MIN}{" "}
+                      minutes.
+                    </Text>
+                  )}
+                </Animated.View>
+              ) : (
+                <SetupCard onReady={() => setReady(true)} />
               )}
-              {!recorderState.isRecording && <AutoStopSetting />}
-            </Animated.View>
+            </View>
 
-            <SetupCard />
-
-            {prayers.length > 0 && <Text style={styles.section}>Your prayers</Text>}
+            {prayers.length > 0 && (
+              <Text style={styles.section} accessibilityRole="header">
+                Your prayers
+              </Text>
+            )}
           </View>
         }
         ListEmptyComponent={
           <Animated.View entering={FadeIn.delay(400)} style={styles.empty}>
             <Text style={styles.emptyTitle}>No prayers yet</Text>
-            <Text style={styles.hint}>
+            <Text style={styles.subHint}>
               Start Saff when you join the congregation. After the salam, you'll see every surah and ayah the imam recited,
               with its meaning.
             </Text>
           </Animated.View>
         }
-        // The credits sit at the bottom of the screen when the list is short.
-        ListFooterComponentStyle={{ flexGrow: 1, justifyContent: "flex-end" }}
-        ListFooterComponent={
-          <Text style={styles.credits}>
-            Recitation recognition by{" "}
-            <Text style={styles.creditsLink} onPress={() => Linking.openURL("https://tilawa.dev")}>
-              Tilawa (tilawa.dev)
-            </Text>{" "}
-            by Yazin, CC BY 4.0. Quran text and translation from the{" "}
-            <Text style={styles.creditsLink} onPress={() => Linking.openURL("https://quran.foundation")}>
-              Quran Foundation
-            </Text>
-            . Reference text from Tanzil.
-          </Text>
-        }
+        ItemSeparatorComponent={() => <View style={styles.divider} />}
         renderItem={({ item, index }) => {
-          const d = new Date(item.startedAt);
+          const needsAction = item.status === "error" || item.status === "recorded";
           return (
             <Animated.View
-              entering={FadeInDown.delay(250 + Math.min(index, 8) * 60).duration(500).easing(EASE_OUT)}
+              entering={FadeInDown.delay(150 + Math.min(index, 8) * 50).duration(500).easing(EASE_OUT)}
               layout={LinearTransition.duration(300)}
+              style={{ paddingHorizontal: 24 }}
             >
-              <PressScale style={styles.row} onPress={() => router.push(`/prayer/${item.id}`)}
+              <PressScale
+                scale={0.985}
+                style={styles.row}
+                onPress={() => router.push(`/prayer/${item.id}`)}
                 onLongPress={() => prayerMenu(item, { update, remove })}
+                accessibilityRole="button"
+                accessibilityHint="Opens the prayer. Touch and hold for more."
               >
-                <View style={styles.rowIcon}>
-                  <SymbolView
-                    name={item.status === "analyzing" ? "waveform" : item.status === "error" ? "exclamationmark.circle" : "book.closed"}
-                    tintColor={item.status === "error" ? colors.gold : colors.accentLight}
-                    size={18}
-                    animationSpec={item.status === "analyzing" ? { effect: { type: "pulse" }, repeating: true } : undefined}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.rowTitle}>
-                    {prayerTitle(item)}
-                    <Text style={styles.rowDate}>  {d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</Text>
-                  </Text>
-                  <Text style={styles.rowMeta} numberOfLines={1}>
+                <View style={{ flex: 1, gap: 3 }}>
+                  <Text style={styles.rowTitle}>{prayerTitle(item)}</Text>
+                  <Text style={[styles.rowMeta, needsAction && { color: colors.accent }]} numberOfLines={1}>
+                    {item.status === "analyzing" && (
+                      <SymbolView name="waveform" tintColor={colors.accent} size={12} animationSpec={{ effect: { type: "pulse" }, repeating: true }} />
+                    )}
+                    {item.status === "analyzing" ? " " : ""}
                     {summary(item)}
                   </Text>
                 </View>
-                <SymbolView name="chevron.right" tintColor={colors.muted} size={14} />
+                <Text style={styles.rowDate}>{day(new Date(item.startedAt))}</Text>
+                <SymbolView name="chevron.right" tintColor={colors.textSoft} size={13} />
               </PressScale>
             </Animated.View>
           );
@@ -139,32 +157,21 @@ export default function Home() {
   );
 }
 
-/** Maghrib, Isha: stop the mic once the two recited rak'ahs are over, so the silent ones cost no battery. */
-function AutoStopSetting() {
-  const [on, setOn] = useSetting("autoStop");
-  return (
-    <View style={styles.setting}>
-      <Text style={styles.settingText}>Stop listening after the recited rak'ahs</Text>
-      <Switch value={on} onValueChange={setOn} trackColor={{ true: colors.accent }} accessibilityLabel="Stop listening after the recited rak'ahs" />
-    </View>
-  );
-}
-
 const mb = (n: number) => `${Math.round(n / 1e6)} MB`;
 
-/** First run: download the recognition model on Wi-Fi, so the mosque needs no network. Gone once it's ready. */
-function SetupCard() {
-  const [ready, setReady] = useState(isReady);
+/** First run, in place of Start prayer: download the recognition model on Wi-Fi, so the mosque needs no network. */
+function SetupCard({ onReady }: { onReady: () => void }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [loaded, setLoaded] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  if (ready) return null;
 
   async function get() {
     setError(null);
     setLoaded(0);
     try {
       await prepare((n) => setLoaded(n));
-      setReady(true);
+      onReady();
     } catch (e: any) {
       setError(String(e?.message ?? e));
       setLoaded(null);
@@ -173,95 +180,60 @@ function SetupCard() {
 
   const fraction = loaded === null ? 0 : loaded / SETUP_BYTES;
   return (
-    <Animated.View entering={FadeInDown.delay(300).duration(500).easing(EASE_OUT)} style={styles.setup}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <SymbolView name="arrow.down.circle" tintColor={colors.accentLight} size={26} />
-        <View style={{ flex: 1 }}>
-          <Text style={styles.rowTitle}>Get Saff ready</Text>
-          <Text style={styles.rowMeta}>
-            {loaded === null
-              ? `Download the recognition model once (${mb(SETUP_BYTES)}), ideally on Wi-Fi. After that Saff works with no signal.`
-              : `Downloading… ${mb(loaded)} of ${mb(SETUP_BYTES)}`}
-          </Text>
-        </View>
+    <Animated.View entering={FadeInDown.delay(200).duration(500).easing(EASE_OUT)} style={styles.setup}>
+      <View style={{ gap: 4 }}>
+        <Text style={styles.setupTitle}>Get Saff ready</Text>
+        <Text style={styles.rowMeta}>
+          {loaded === null
+            ? `Download the recognition model once (${mb(SETUP_BYTES)}), ideally on Wi-Fi. After that Saff works with no signal.`
+            : `Downloading… ${mb(loaded)} of ${mb(SETUP_BYTES)}`}
+        </Text>
       </View>
       {loaded !== null ? (
-        <View style={styles.bar}>
+        <View style={styles.bar} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(fraction * 100) }}>
           <View style={[styles.barFill, { width: `${Math.round(fraction * 100)}%` }]} />
         </View>
       ) : (
-        <PressScale style={styles.setupButton} onPress={get}>
-          <Text style={styles.setupButtonText}>{error ? "Try again" : `Download · ${mb(SETUP_BYTES)}`}</Text>
+        <PressScale style={styles.start} onPress={get} scale={0.97} accessibilityRole="button">
+          <SymbolView name="arrow.down.circle" tintColor={colors.buttonText} size={18} />
+          <Text style={styles.startText}>{error ? "Try again" : `Download · ${mb(SETUP_BYTES)}`}</Text>
         </PressScale>
       )}
-      {error && <Text style={[styles.rowMeta, { color: colors.gold }]}>{error}</Text>}
+      {error && <Text style={[styles.rowMeta, { color: colors.danger }]}>{error}</Text>}
     </Animated.View>
   );
 }
 
-function StartButton({ recording, onPress }: { recording: boolean; onPress: () => void }) {
-  // A slow glow behind the button, so it feels alive without being busy.
-  const t = useSharedValue(0);
-  useEffect(() => {
-    t.value = withRepeat(withTiming(1, { duration: 2600, easing: Easing.inOut(Easing.sin) }), -1, true);
-  }, []);
-  const glow = useAnimatedStyle(() => ({
-    opacity: interpolate(t.value, [0, 1], [0.25, 0.6]),
-    transform: [{ scale: interpolate(t.value, [0, 1], [0.92, 1.08]) }],
-  }));
-  return (
-    <View style={{ alignItems: "center", justifyContent: "center" }}>
-      <Animated.View style={[styles.glow, glow]} />
-      <PressScale onPress={onPress} scale={0.94} style={styles.start}>
-        <SymbolView name={recording ? "waveform" : "person.2.wave.2"} tintColor="white" size={30} />
-        <Text style={styles.startText}>{recording ? "Listening" : "Start prayer"}</Text>
-      </PressScale>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  setting: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 18, paddingHorizontal: 8 },
-  settingText: { color: colors.muted, fontSize: 14, flexShrink: 1 },
-  title: { color: colors.cream, fontSize: 44, fontFamily: fonts.display },
-  tagline: { color: "#b9b29f", fontSize: 15, marginTop: 2 },
-  hero: { alignItems: "center", paddingTop: 44, paddingBottom: 40, gap: 18 },
-  glow: { position: "absolute", width: 210, height: 210, borderRadius: 105, backgroundColor: colors.accent },
+const useStyles = makeStyles((c) => ({
+  header: { position: "absolute", left: 0, right: 0, top: 0, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 24 },
+  settingsButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", marginRight: -10 },
+  hero: { paddingHorizontal: 24, marginTop: -34, paddingBottom: 36 },
   start: {
-    width: 172,
-    height: 172,
-    borderRadius: 86,
-    backgroundColor: colors.accent,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
-    borderWidth: 1,
-    borderColor: "#4fa585",
+    minHeight: 60,
+    borderRadius: 999,
+    backgroundColor: c.button,
+    shadowColor: "#000",
+    shadowOpacity: 0.18,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
   },
-  startText: { color: "white", fontSize: 18, fontWeight: "600" },
-  hint: { color: colors.muted, fontSize: 14, textAlign: "center", lineHeight: 20 },
-  subHint: { marginTop: 8, fontSize: 12.5, lineHeight: 18, opacity: 0.8, paddingHorizontal: 12 },
-  section: { color: colors.cream, fontSize: 13, fontWeight: "600", letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 10, opacity: 0.8 },
-  empty: { alignItems: "center", gap: 8, paddingHorizontal: 16 },
-  emptyTitle: { color: colors.cream, fontSize: 20, fontFamily: fonts.display },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    backgroundColor: colors.card,
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 10,
-  },
-  rowIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.cardHi, alignItems: "center", justifyContent: "center" },
-  rowTitle: { color: colors.cream, fontSize: 17, fontWeight: "600" },
-  rowDate: { color: colors.muted, fontSize: 14, fontWeight: "400" },
-  rowMeta: { color: colors.muted, fontSize: 14, marginTop: 2 },
-  setup: { backgroundColor: colors.card, borderRadius: 18, padding: 16, gap: 14, marginBottom: 28 },
-  setupButton: { backgroundColor: colors.accent, paddingVertical: 11, paddingHorizontal: 20, borderRadius: 999, alignSelf: "flex-start" },
-  setupButtonText: { color: "white", fontWeight: "600", fontSize: 15 },
-  bar: { height: 6, borderRadius: 3, backgroundColor: colors.cardHi, overflow: "hidden" },
-  barFill: { height: 6, borderRadius: 3, backgroundColor: colors.accentLight },
-  credits: { color: colors.muted, fontSize: 12, lineHeight: 18, textAlign: "center", marginTop: 36, opacity: 0.8 },
-  creditsLink: { color: colors.accentLight },
-});
+  startText: { color: c.buttonText, fontSize: 19, fontWeight: "600" },
+  hint: { color: c.textSoft, fontSize: 15.5, textAlign: "center" },
+  subHint: { color: c.textSoft, fontSize: 13, lineHeight: 19, textAlign: "center", opacity: 0.85, paddingHorizontal: 12 },
+  section: { color: c.text, fontSize: 28, fontFamily: fonts.display, paddingHorizontal: 24, marginBottom: 6 },
+  empty: { alignItems: "center", gap: 8, paddingHorizontal: 32 },
+  emptyTitle: { color: c.text, fontSize: 22, fontFamily: fonts.display },
+  divider: { height: 1, backgroundColor: c.line, marginHorizontal: 24 },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 16, minHeight: 64 },
+  rowTitle: { color: c.text, fontSize: 18, fontWeight: "600" },
+  rowMeta: { color: c.textSoft, fontSize: 15 },
+  rowDate: { color: c.textSoft, fontSize: 15 },
+  setup: { backgroundColor: c.surface, borderRadius: 20, padding: 18, gap: 16, borderWidth: 1, borderColor: c.line },
+  setupTitle: { color: c.text, fontSize: 22, fontFamily: fonts.display },
+  bar: { height: 6, borderRadius: 3, backgroundColor: c.surfaceHi, overflow: "hidden" },
+  barFill: { height: 6, borderRadius: 3, backgroundColor: c.accent },
+}));

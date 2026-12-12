@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saff · Appearance</title>
+<link rel="icon" href="saff-icon.svg">
+<style>
+@font-face{font-family:Amiri;src:url(../../app/node_modules/@expo-google-fonts/amiri/400Regular/Amiri_400Regular.ttf)}
+*{box-sizing:border-box}
+body{margin:0;background:#191a1b;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+nav{display:flex;gap:10px;align-items:center;justify-content:center;padding:14px;flex-wrap:wrap}
+nav a{color:#c9c9c9;text-decoration:none;font-size:14px;padding:10px 18px;border-radius:30px}
+nav a[aria-current],nav a:hover{color:#111;background:#fff}
+main{margin:auto;width:100%;max-width:1600px;overflow:auto}
+section{width:1600px;height:900px;padding:0 54px 54px;position:relative;color:var(--ink);background:var(--board);font:15px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;--rule:color-mix(in srgb,var(--ink) 15%,transparent);--shadow:0 22px 42px -18px #0005,0 4px 8px #0001;--serif:Baskerville,'Times New Roman',serif}
+.mihrab{--board:radial-gradient(at 65% 15%,#30493f,#12261f 95%);--base:#0c1d17;--ink:#fff9e9;--sub:#bbc6b9;--accent:#e9c68d;--btn:#eacd9c;--on:#152e23}
+.folio{--board:linear-gradient(125deg,#eee8dc,#d9d4c5);--base:#fffaf0;--ink:#263e31;--sub:#636958;--accent:#8c5a25;--btn:#244a37;--on:#fffbef;--serif:'Palatino','Palatino Linotype',Georgia,serif;--shadow:0 22px 42px -18px #53452c48,0 4px 8px #70582d14}
+.isha{--board:radial-gradient(at 65% 10%,#333758,#171930 90%);--base:#10152c;--ink:#f7f5ff;--sub:#bcbfd7;--accent:#b7bfff;--btn:#c5ccff;--on:#151832;--serif:'Hoefler Text',Georgia,serif}
+.flex,header,.brand,.top,.bar,.labels,.row,.status,.mini,.cta,.copy>div,.listen,.note,.verseNav{display:flex;align-items:center}
+header,.top,.bar,.row,.status,.labels,.note,.verseNav{justify-content:space-between}
+header{height:133px}
+header>div{display:flex;align-items:baseline;gap:22px}
+header strong{font:42px var(--serif);letter-spacing:-1.4px}
+header span,.over,.labels,.tag{font:550 11px -apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif;text-transform:uppercase;letter-spacing:2px}
+header span{color:var(--sub);font-size:12px}
+header i{font:italic 24px var(--serif);color:var(--accent)}
+.grid{display:grid;grid-template-columns:806px 326px 326px;gap:0 0;justify-content:space-between}
+.site,.identity,.listen,.phone{background:var(--base);box-shadow:var(--shadow);position:relative;overflow:hidden}
+.site,.identity,.listen{border-radius:18px}
+.site{height:498px;isolation:isolate}
+.art{position:absolute;inset:0;z-index:-2;height:100%;width:100%;object-fit:cover}
+.site:before,.home:before{position:absolute;content:"";inset:0;z-index:-1}
+.site:before{background:linear-gradient(90deg,#081912 0%,#091b13ee 29%,#0a1a1288 50%,transparent 72%),linear-gradient(#030f0a70,transparent 26%)}
+.site>.art{width:100%;left:auto;object-position:50% 5%}
+.top{height:80px;padding:0 40px;font-size:12px}
+.top>div+div{gap:26px;font-weight:500}
+.top b{border:1px solid color-mix(in srgb,currentColor 44%,transparent);padding:9px 16px;border-radius:28px;font-weight:500}
+.brand{gap:.26em;font:32px var(--serif);letter-spacing:-1.5px}
+.mark{height:1.1em;width:1.1em;display:block;border-radius:24%}
+.copy{position:absolute;left:48px;top:144px}
+h1,h2,h3,p{margin:0;font-weight:normal}
+h1{font:55px/.99 var(--serif);letter-spacing:-2.2px}
+h1 em{color:var(--accent)}
+.copy p{margin:19px 0 25px;max-width:330px;font-size:14px;line-height:1.55;color:var(--sub)}
+.copy>div{gap:21px;font-size:12px;font-weight:500}
+.cta{background:var(--btn);color:var(--on);padding:0 20px;gap:13px;height:40px;justify-content:center;border-radius:40px;font-weight:600}
+.mini{margin-top:24px;gap:24px}
+.identity,.listen{height:182px;justify-content:center}
+.identity{width:375px;display:flex;align-items:center;gap:28px}
+.tile{overflow:hidden;width:106px;height:106px;border-radius:24%;box-shadow:inset 0 1px 2px #ffffff38,0 10px 18px -7px #0005}
+.tile .mark{width:100%;height:100%}
+.lockup{font:61px/1 var(--serif);letter-spacing:-3px}
+.lockup span{font:37px Amiri;color:var(--accent);margin-left:14px;letter-spacing:normal}
+.listen{flex:1;gap:38px;background:radial-gradient(circle at 27% 50%,color-mix(in srgb,var(--base),var(--accent) 12%),var(--base) 52%)}
+.rings{border-radius:100%;width:118px;height:118px;display:grid;place-items:center;position:relative;color:var(--accent);border:1px solid var(--rule);box-shadow:0 0 0 14px color-mix(in srgb,var(--accent) 4%,transparent)}
+.rings:before,.rings:after{content:'';position:absolute;inset:11px;border-radius:50%;border:1px solid currentColor;opacity:.28}
+.rings:after{inset:22px;opacity:.55}
+.rings svg{width:42px;height:42px}
+.listen .over,.reader .over{color:var(--accent)}
+.time{font:38px var(--serif);margin:9px 0 4px}
+small{font-size:13px;color:var(--sub)}
+.phone{border:5px solid #08090a;width:326px;height:704px;border-radius:48px;isolation:isolate;box-shadow:0 0 0 1.5px #888a89,0 0 0 3px #343434,0 22px 45px -12px #0006}
+.phone:after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:8px;background:currentColor;border-radius:4px;height:4px;width:100px}
+.status{padding:1px 24px 0;height:39px;font:bold 12px Arial;position:relative}
+.status:after{position:absolute;content:"";left:50%;transform:translateX(-50%);width:85px;height:23px;background:black;border-radius:20px;top:9px}
+.bar{height:62px;padding:0 21px}
+.bar .brand{font-size:30px}
+.icon{width:19px;height:19px;display:block;flex:none}
+.home>.art{height:341px;object-position:85% 50%}
+.home:before{background:linear-gradient(#03100991,transparent 31%,var(--base) 49%)}
+.start{margin:182px 22px 0;text-align:center}
+.start .cta{height:50px;font-size:16px;gap:11px}
+.start small{display:block;margin-top:13px}
+.history{margin:42px 22px 0}
+h2{font:25px var(--serif);letter-spacing:-.7px}
+.row{height:69px;border-bottom:1px solid var(--rule);gap:10px}
+.row:last-child{border-bottom:none}
+.row>div{flex:1}
+.row b{display:block;font-weight:550;font-size:15px;margin-bottom:4px}
+.row small{font-size:12px}
+.row>span{font-size:12px;color:var(--sub)}
+.row .icon{width:14px;color:var(--sub)}
+.history h2{margin-bottom:7px}
+.reader .bar{font-size:14px}
+.bar .flex{gap:4px}
+.read{text-align:center;margin:36px 20px 0}
+h3{font:36px var(--serif);letter-spacing:-1.2px;margin:14px 0 6px}
+.orn{display:flex;align-items:center;gap:10px;justify-content:center;color:var(--accent);margin:26px 0}
+.orn:before,.orn:after{content:"";width:59px;height:1px;background:currentColor;opacity:.35}
+.orn svg{width:21px;height:21px}
+.arabic{font:32px/1.9 Amiri,serif;direction:rtl}
+.meaning{margin:12px auto 28px;font:22px/1.32 var(--serif);max-width:252px}
+.verseNav{width:164px;margin:0 auto;font-size:12px;color:var(--sub)}
+.verseNav i{width:32px;height:32px;display:grid;place-items:center;border:1px solid var(--rule);border-radius:100%;color:var(--ink)}
+.write{margin:40px 22px 0;border-top:1px solid var(--rule);padding-top:22px}
+.note{font:23px var(--serif);letter-spacing:-.6px}
+.note svg{color:var(--accent);width:17px}
+.write p{font-size:14px;color:var(--sub);margin-top:12px;line-height:1.55}
+.write .line{height:31px;border-bottom:1px solid var(--rule)}
+.labels{margin-top:24px;color:var(--sub);font-size:10px;letter-spacing:1.7px}
+.labels div{width:100%;text-align:center}
+.folio .site{background:#fff6e4}
+.folio .site>.art{width:100%;object-position:center 60%}
+.folio .site:before{background:linear-gradient(#fff5de33,#fff4db77 26%,#fff2d7ab 42%,transparent 61%)}
+.folio .copy{text-align:center;inset:88px auto auto 0;width:100%}
+.folio h1{font-size:46px;line-height:1.03}
+.folio .copy p{margin:15px auto 18px;color:#364332;max-width:360px}
+.folio .copy>div{justify-content:center}
+.folio .cta{border-radius:8px}
+.folio .home>.art{height:277px;object-position:54% 100%}
+.folio .home:before{background:linear-gradient(#fff7df,transparent 25%,transparent 31%,var(--base) 40%)}
+.folio .start{margin-top:163px}
+.folio .history{margin-top:38px}
+.folio .read{margin-top:24px}
+.folio .reader{background:linear-gradient(120deg,#fffdf5,#f9f1df)}
+.folio h3{font-size:32px}
+.folio .write{border:0;background:repeating-linear-gradient(transparent 0 31px,#b7a77655 31px 32px);min-height:129px;padding-top:0;margin-top:45px}
+.folio .write .line{border:0}
+.folio .orn{margin:22px 0}
+.folio .note{font-size:21px}
+.folio .rings{border-radius:50% 50% 5px 5px}
+.folio .rings:before,.folio .rings:after{border-radius:inherit}
+.isha .site>.art{width:100%;height:100%;object-position:50% 67%}
+.isha .site:before{background:linear-gradient(90deg,#10152cf5,#10152ccf 40%,transparent 82%),linear-gradient(0deg,#10152c77,transparent 40%,#10152c66)}
+.isha .copy{top:145px}
+.isha h1{font-size:54px;line-height:1.04}
+.isha .home>.art{height:440px;object-position:71% center}
+.isha .home:before{background:linear-gradient(#10152cba,transparent 23%,#10152c88 38%,var(--base) 55%)}
+.isha .start{margin-top:186px}
+.isha .history{margin-top:40px}
+.isha .reader{background:radial-gradient(ellipse 130% 70% at 50% 0%,#2b315c,#10152c)}
+.isha .read{margin-top:35px}
+.isha .write{background:#ffffff09;border:1px solid var(--rule);border-radius:17px;padding:18px;margin:31px 16px}
+.isha .write p{max-width:200px}.folio .row b{font:19px var(--serif);margin-bottom:1px}.folio .row{height:76px}.folio .history{margin-top:42px}
+.isha .write .line{display:none}
+.isha .rings{border-color:transparent;box-shadow:none}
+.isha .rings:before,.isha .rings:after{border-radius:30%;inset:9px;opacity:.55;transform:rotate(45deg)}
+.isha .rings:after{transform:none}
+</style>
+<nav aria-label="Compare designs"><a href="#mihrab">01　Mihrab</a><a href="#folio">02　Folio</a><a href="#isha">03　Isha</a></nav>
+<main></main>
+<script>
+const variants=['mihrab','folio','isha']
+const symbols={
+ next:'M9 5l7 7-7 7',prev:'M15 5l-7 7 7 7',arrow:'M3 12h17m-7-7 7 7-7 7',
+ wave:'M2 10v4m5-8v12m5-16v20m5-16v12m5-8v4',
+ pen:'M16 4l4 4M4 16 17 3q1-1 2 0l2 2q1 1 0 2L8 20l-5 1z',
+ bookmark:'M6 4q0-1 1-1h10q1 0 1 1v17l-6-4-6 4z',
+ settings:'M2 7h5m4 0h11M2 17h11m4 0h5M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+ star:'M12 1l3 4h4v4l4 3-4 3v4h-4l-3 4-3-4H5v-4l-4-3 4-3V5h4zM12 9l3 3-3 3-3-3z'
+}
+const icon=n=>'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="'+symbols[n]+'"/></svg>'
+const status='<div class="status">9:41<svg width="55" height="13" viewBox="0 0 55 13" fill="currentColor"><path d="M0 11V8h2v3zm4 0V6h2v5zm4 0V4h2v7zm4 0V2h2v9z"/><path d="M18 5Q25-2 32 5L25 12Z"/><rect x="36" y="2" width="17" height="9" rx="2" fill="none" stroke="currentColor"/><rect x="37.5" y="3.5" width="14" height="6" rx="1"/></svg></div>'
+function paint(){
+ const n=Math.max(0,variants.indexOf(location.hash.slice(1))),key=variants[n]
+ document.querySelectorAll('nav a').forEach((a,i)=>a.toggleAttribute('aria-current',i===n))
+ const mark='<img class="mark" src="saff-icon.svg" alt="">'
+ const brand='<div class="brand">'+mark+'Saff</div>'
+ const art='<img class="art" src="'+key+'-art.jpg" alt="">'
+ const rows=[['Isha','Ash-Sharh · At-Tin','Today'],['Maghrib','Ad-Duha · Al-Ikhlas','Today'],['Fajr','Maryam · Ta-Ha','Yesterday']]
+ document.querySelector('main').innerHTML=`
+ <section class="${key}">
+ <header><div><i>0${n+1}</i><strong>${['Mihrab','Folio','Isha'][n]}</strong></div><span>Saff　 /　 ${["Default","Light","Dark"][n]}</span></header>
+ <div class="grid">
+ <div>
+  <div class="site">${art}
+   <div class="top">${brand}<div class="flex">How it works <span>Privacy</span><b>Try in browser ↗</b></div></div>
+   <div class="copy">
+    <h1>${['Return to what<br>you heard <em>in prayer.</em>','Carry the ayahs<br><em>with you.</em>','After the salam,<br><em>take a moment.</em>'][n]}</h1>
+    <p>Saff listens to the imam’s recitation. After prayer, revisit each ayah and reflect on its meaning.</p>
+    <div><div class="cta">Join the iPhone beta ${icon('arrow')}</div></div>
+   </div>
+  </div>
+  <div class="mini">
+   <div class="identity"><div class="tile">${mark}</div><div class="lockup">Saff<span lang="ar" dir="rtl">صف</span></div></div>
+   <div class="listen"><div class="rings">${icon('wave')}</div><div><div class="over">Listening</div><div class="time">02:18</div><small>Lock your phone and pray.</small></div></div>
+  </div>
+  <div class="labels"><div>App icon & wordmark</div><div>Listening</div></div>
+ </div>
+ <div>
+  <div class="phone home">${art}${status}
+   <div class="bar">${brand}${icon('settings')}</div>
+   <div class="start"><div class="cta">${icon('wave')} Start prayer</div><small>Tap just before the takbir</small></div>
+   <div class="history"><h2>Your prayers</h2>${rows.map(([name,surahs,day])=>`<div class="row"><div><b>${name}</b><small>${surahs}</small></div><span>${day}</span>${icon('next')}</div>`).join('')}</div>
+  </div><div class="labels"><div>Home</div></div>
+ </div>
+ <div>
+  <div class="phone reader">${status}
+   <div class="bar"><div class="flex">${icon('prev')} Prayers</div>${icon('bookmark')}</div>
+   <div class="read"><div class="over">Isha　·　Rak’ah 1</div><h3>Ash-Sharh</h3><small>Surah 94　·　Ayah 5</small>
+    <div class="orn">${icon('star')}</div>
+    <p lang="ar" class="arabic">فَإِنَّ مَعَ الْعُسْرِ يُسْرًا</p>
+    <p class="meaning">So, surely with<br>hardship comes ease.</p>
+    <div class="verseNav"><i>${icon('prev')}</i>5 of 8<i>${icon('next')}</i></div>
+   </div>
+   <div class="write"><div class="note">Reflection ${icon('pen')}</div><p>What stayed with you from this prayer?</p><div class="line"></div></div>
+  </div><div class="labels"><div>Read & reflect</div></div>
+ </div></div>
+ </section>`
+ resize()
+}
+function resize(){document.querySelector('section').style.zoom=Math.min(1,Math.max(.53,innerWidth/1600))}
+onhashchange=paint;onresize=resize;paint()
+</script>
+</html>

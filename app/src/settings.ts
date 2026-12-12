@@ -5,6 +5,8 @@ import { File, Paths } from "expo-file-system";
 export type Settings = {
   /** Stop the mic once the recited rak'ahs are over (Maghrib, Isha, Fajr, Jumu'ah). */
   autoStop: boolean;
+  /** "mihrab", "folio" or "isha"; anything else reads as Mihrab (see theme.tsx). */
+  appearance?: string;
 };
 
 const DEFAULTS: Settings = { autoStop: true };

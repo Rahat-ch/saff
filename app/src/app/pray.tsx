@@ -4,10 +4,11 @@ import { View } from "react-native";
 import { router } from "expo-router";
 import { usePrayers } from "../prayers";
 import { confirmAudiblePrayer } from "../prayerActions";
-import { colors } from "../theme";
+import { useTheme } from "../theme";
 
 export default function Pray() {
   const { start } = usePrayers();
+  const { colors } = useTheme();
   useEffect(() => {
     confirmAudiblePrayer()
       .then((go) => go && start())

@@ -154,7 +154,7 @@ async function accessToken(): Promise<string | null> {
  * Saves the reflection as a Quran Foundation note on the given ayah ranges ("112:1-112:4"), and publishes it to
  * QuranReflect when `publish` is set. Signs in first if needed; null if the person cancelled sign-in.
  */
-export async function shareReflection(body: string, ranges: string[], publish: boolean): Promise<ShareResult | null> {
+export async function shareReflection(body: string, ranges: string[], publish: boolean, id: string): Promise<ShareResult | null> {
   let token = await accessToken();
   if (!token) {
     const name = await signIn();
@@ -163,7 +163,7 @@ export async function shareReflection(body: string, ranges: string[], publish: b
     if (!token) throw new Error("Couldn't sign in. Please try again.");
   }
   try {
-    return await post<ShareResult>("/share", { body, ranges, publish }, token);
+    return await post<ShareResult>("/share", { body, ranges, publish, id }, token);
   } catch (e) {
     // Timed out: the Worker had the request, and Quran.com finishes publishing even when slow. Count it as sent;
     // reporting a failure would invite a retry, which would post it twice.
@@ -174,11 +174,23 @@ export async function shareReflection(body: string, ranges: string[], publish: b
     if ((await signIn()) === null) return null;
     const again = await accessToken();
     if (!again) throw new Error("Couldn't sign in. Please try again.");
-    return await post<ShareResult>("/share", { body, ranges, publish }, again).catch((err) => {
+    return await post<ShareResult>("/share", { body, ranges, publish, id }, again).catch((err) => {
       if ((err as { timedOut?: boolean }).timedOut) return { noteId: null, status: "pending", published: false, postId: null };
       throw err;
     });
   }
+}
+
+/** A random id for one share, so its outcome can be looked up later. */
+export function newShareId(): string {
+  return randomString(18);
+}
+
+/** How a share that was still publishing ended: "pending" while unknown, "failed" if Quran.com refused it. */
+export async function shareStatus(id: string): Promise<ShareResult> {
+  const r = await fetch(`${QURAN_URL}/share/status?id=${encodeURIComponent(id)}`);
+  if (!r.ok) throw new Error(String(r.status));
+  return (await r.json()) as ShareResult;
 }
 
 /** The signed-in name: undefined while unknown, null when signed out, "" when signed in without a name. */

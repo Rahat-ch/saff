@@ -4,6 +4,8 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
+  // How each share ended, for shares still publishing when the app got its answer (kept a week).
+  "kv_namespaces": [{ "binding": "SHARES", "id": "ccbc8ed46aa2495c97526c530e2d431b" }],
   // Secrets (QF_CLIENT_ID, QF_CLIENT_SECRET): `npx wrangler secret put`. Locally: .dev.vars (gitignored).
   "vars": {
     // Production since 11 Dec 2026 (content and public reflections). Translation 85: M.A.S. Abdel Haleem.

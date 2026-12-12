@@ -21,6 +21,7 @@ export interface Env {
   QF_AUTH_CLIENT_ID?: string;
   QF_AUTH_CLIENT_SECRET?: string;
   QF_AUTH_ENV?: string;
+  SHARES?: KVNamespace;
 }
 
 const CORS = {
@@ -63,13 +64,23 @@ async function readJson(req: Request): Promise<Record<string, unknown>> {
   return j as Record<string, unknown>;
 }
 
-/** How long /share waits for Quran.com before answering "pending" (the app gives up at 30 s). */
-const SHARE_WAIT_MS = 20_000;
+/** How long /share waits for Quran.com before answering "pending"; quick failures still come back as errors. */
+const SHARE_WAIT_MS = 4_000;
+/** A share's id from the app: random, so it can't be guessed. */
+const SHARE_ID = /^[A-Za-z0-9_-]{16,64}$/;
+const SHARE_KEEP_SECONDS = 7 * 24 * 60 * 60;
 
 async function auth(req: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response | null> {
   const noStore = { "Cache-Control": "no-store" };
   if (req.method === "GET" && url.pathname === "/auth/start") return redirect(quranId(env, url).authorizeUrl(url.searchParams));
   if (req.method === "GET" && url.pathname === "/auth/callback") return redirect(quranId(env, url).appRedirect(url.searchParams));
+  if (url.pathname === "/share/status" && req.method === "GET") {
+    const id = url.searchParams.get("id") ?? "";
+    if (!SHARE_ID.test(id)) throw new AuthError(400, "id is required");
+    const saved = env.SHARES ? await env.SHARES.get(`share:${id}`) : null;
+    // No record: still publishing, or it finished after the Worker stopped watching. Either way, not a known failure.
+    return json(saved ? JSON.parse(saved) : { status: "pending" }, 200, noStore);
+  }
   if (req.method !== "POST") return null;
   if (url.pathname === "/auth/token") {
     const b = await readJson(req);
@@ -82,16 +93,26 @@ async function auth(req: Request, url: URL, env: Env, ctx: ExecutionContext): Pr
   if (url.pathname === "/share") {
     const token = req.headers.get("Authorization")?.match(/^Bearer (.+)$/)?.[1];
     if (!token) throw new AuthError(401, "sign in first");
-    // Publishing to QuranReflect can keep Quran.com's notes API busy for over half a minute, and the note is
-    // created either way. Past SHARE_WAIT_MS, answer "pending" and let the call finish in the background, so the app
-    // shows it as sent instead of failing (a retry would post it twice).
-    const work = quranId(env, url).share(token, await readJson(req));
+    const input = await readJson(req);
+    const id = typeof input.id === "string" && SHARE_ID.test(input.id) ? input.id : null;
+    // Publishing to QuranReflect can keep Quran.com's notes API busy for over half a minute, and the note is created
+    // either way. Past SHARE_WAIT_MS, answer "pending" and let the call finish in the background, recording how it
+    // ended under the app's id; the app asks /share/status next time the prayer is opened.
+    const work = quranId(env, url).share(token, input);
     const done = await Promise.race([work, new Promise<null>((r) => setTimeout(() => r(null), SHARE_WAIT_MS))]);
     if (done) return json(done, 200, noStore);
+    const record = (outcome: unknown) =>
+      id && env.SHARES ? env.SHARES.put(`share:${id}`, JSON.stringify(outcome), { expirationTtl: SHARE_KEEP_SECONDS }) : undefined;
     ctx.waitUntil(
       work.then(
-        (r) => console.log(`share finished late: note ${r.noteId}, ${r.status}`),
-        (e) => console.warn(`share failed late: ${(e as Error).message}`),
+        async (r) => {
+          console.log(`share finished late: note ${r.noteId}, ${r.status}`);
+          await record(r);
+        },
+        async (e) => {
+          console.warn(`share failed late: ${(e as Error).message}`);
+          await record({ noteId: null, status: "failed", published: false, postId: null, error: (e as Error).message });
+        },
       ),
     );
     return json({ noteId: null, status: "pending", published: false, postId: null }, 202, noStore);

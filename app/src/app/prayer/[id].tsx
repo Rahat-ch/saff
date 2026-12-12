@@ -32,7 +32,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { passage, reflections, type Passage, type Reflection, type Reflections, type Segment } from "../../api";
 import { usePrayers } from "../../prayers";
-import { shareReflection, signOut, useQuranId } from "../../quranId";
+import { newShareId, shareReflection, shareStatus, signOut, useQuranId } from "../../quranId";
 import { audioFile, type Prayer } from "../../store";
 import { prayerMenu, renamePrayer } from "../../prayerActions";
 import { SURAH_NAMES, clock, prayerTitle, rangeLabel } from "../../surahs";
@@ -223,7 +223,23 @@ function ShareReflection({
   const body = text.trim();
   const recited = segments.filter((s) => !s.isFatiha);
   const passages = recited.length > 0 ? recited : segments.filter((s) => s.isFatiha).slice(0, 1);
-  const alreadyShared = shared && shared.text === body;
+  // A share that failed after the app had shown it as sent can be tried again.
+  const failed = shared?.status === "failed" && shared.text === body;
+  const alreadyShared = shared && shared.text === body && !failed;
+
+  // A share still publishing when the app got its answer: ask how it ended (once per visit).
+  useEffect(() => {
+    if (shared?.status !== "pending" || !shared.shareId) return;
+    let live = true;
+    shareStatus(shared.shareId)
+      .then((r) => {
+        if (live && r.status !== "pending") onShared({ ...shared, noteId: r.noteId, published: r.published, status: r.status });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [shared?.shareId, shared?.status]);
 
   if (passages.length === 0) return null;
 
@@ -252,9 +268,10 @@ function ShareReflection({
     setBusy(true);
     try {
       const ranges = chosen.map((s) => (s.isFatiha ? "1:1-1:7" : `${s.surah}:${s.fromAyah}-${s.surah}:${s.toAyah}`));
-      const r = await shareReflection(body, ranges, true);
+      const shareId = newShareId();
+      const r = await shareReflection(body, ranges, true, shareId);
       if (!r) return; // sign-in cancelled
-      onShared({ text: body, noteId: r.noteId, published: r.published, status: r.status, at: new Date().toISOString() });
+      onShared({ text: body, noteId: r.noteId, published: r.published, status: r.status, at: new Date().toISOString(), shareId });
       const sent = r.published || r.status === "pending";
       Haptics.notificationAsync(sent ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
       if (!sent) {
@@ -293,6 +310,7 @@ function ShareReflection({
           <Text style={styles.shareButtonText}>{busy ? "Sharing…" : "Share with the community"}</Text>
         </PressScale>
       )}
+      {failed && <Text style={styles.shareHint}>Your last share didn't go through. You can try again.</Text>}
       <Text style={styles.shareHint}>
         {name === undefined
           ? " "

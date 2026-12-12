@@ -255,8 +255,9 @@ function ShareReflection({
       const r = await shareReflection(body, ranges, true);
       if (!r) return; // sign-in cancelled
       onShared({ text: body, noteId: r.noteId, published: r.published, status: r.status, at: new Date().toISOString() });
-      Haptics.notificationAsync(r.published ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
-      if (!r.published) {
+      const sent = r.published || r.status === "pending";
+      Haptics.notificationAsync(sent ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
+      if (!sent) {
         Alert.alert(
           "Saved, not yet public",
           "Your reflection was saved to your Quran.com notes, but publishing it to QuranReflect didn't complete. You can publish it from Quran.com.",
@@ -273,8 +274,18 @@ function ShareReflection({
     <View style={styles.shareBox}>
       {alreadyShared ? (
         <View style={styles.sharedRow}>
-          <SymbolView name={shared.published ? "checkmark.circle.fill" : "tray.and.arrow.down"} tintColor={colors.accentLight} size={18} />
-          <Text style={styles.sharedText}>{shared.published ? "Shared with the community on QuranReflect" : "Saved to your Quran.com notes"}</Text>
+          <SymbolView
+            name={shared.published ? "checkmark.circle.fill" : shared.status === "pending" ? "paperplane.fill" : "tray.and.arrow.down"}
+            tintColor={colors.accentLight}
+            size={18}
+          />
+          <Text style={styles.sharedText}>
+            {shared.published
+              ? "Shared with the community on QuranReflect"
+              : shared.status === "pending"
+                ? "Sent to QuranReflect. It may take a minute to appear."
+                : "Saved to your Quran.com notes"}
+          </Text>
         </View>
       ) : (
         <PressScale style={[styles.shareButton, busy && { opacity: 0.6 }]} onPress={busy ? undefined : open} accessibilityRole="button">
@@ -800,7 +811,7 @@ const styles = StyleSheet.create({
   },
   shareButtonText: { color: "white", fontWeight: "600", fontSize: 16 },
   sharedRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
-  sharedText: { color: colors.accentLight, fontSize: 15, fontWeight: "600" },
+  sharedText: { color: colors.accentLight, fontSize: 15, fontWeight: "600", flex: 1 },
   shareHint: { color: colors.muted, fontSize: 13, textAlign: "center" },
   shareLink: { color: colors.accentLight },
   pickSheet: { flex: 1, backgroundColor: colors.bg },

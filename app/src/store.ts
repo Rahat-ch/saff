@@ -17,7 +17,7 @@ export type Prayer = {
   tempUri?: string; // where the recorder is writing while status is "recording"
   autoStoppedAtSec?: number; // Saff stopped the mic itself at this point, after the recited rak'ahs
   /** The reflection as shared with the community (a Quran Foundation note, published to QuranReflect). */
-  shared?: { text: string; noteId: string; published: boolean; status: string; at: string };
+  shared?: { text: string; noteId: string | null; published: boolean; status: string; at: string };
 };
 
 const dir = new Directory(Paths.document, "prayers");

@@ -63,7 +63,10 @@ async function readJson(req: Request): Promise<Record<string, unknown>> {
   return j as Record<string, unknown>;
 }
 
-async function auth(req: Request, url: URL, env: Env): Promise<Response | null> {
+/** How long /share waits for Quran.com before answering "pending" (the app gives up at 30 s). */
+const SHARE_WAIT_MS = 20_000;
+
+async function auth(req: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response | null> {
   const noStore = { "Cache-Control": "no-store" };
   if (req.method === "GET" && url.pathname === "/auth/start") return redirect(quranId(env, url).authorizeUrl(url.searchParams));
   if (req.method === "GET" && url.pathname === "/auth/callback") return redirect(quranId(env, url).appRedirect(url.searchParams));
@@ -79,7 +82,19 @@ async function auth(req: Request, url: URL, env: Env): Promise<Response | null> 
   if (url.pathname === "/share") {
     const token = req.headers.get("Authorization")?.match(/^Bearer (.+)$/)?.[1];
     if (!token) throw new AuthError(401, "sign in first");
-    return json(await quranId(env, url).share(token, await readJson(req)), 200, noStore);
+    // Publishing to QuranReflect can keep Quran.com's notes API busy for over half a minute, and the note is
+    // created either way. Past SHARE_WAIT_MS, answer "pending" and let the call finish in the background, so the app
+    // shows it as sent instead of failing (a retry would post it twice).
+    const work = quranId(env, url).share(token, await readJson(req));
+    const done = await Promise.race([work, new Promise<null>((r) => setTimeout(() => r(null), SHARE_WAIT_MS))]);
+    if (done) return json(done, 200, noStore);
+    ctx.waitUntil(
+      work.then(
+        (r) => console.log(`share finished late: note ${r.noteId}, ${r.status}`),
+        (e) => console.warn(`share failed late: ${(e as Error).message}`),
+      ),
+    );
+    return json({ noteId: null, status: "pending", published: false, postId: null }, 202, noStore);
   }
   return null;
 }
@@ -154,7 +169,7 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     const url = new URL(req.url);
     try {
-      const authed = await auth(req, url, env);
+      const authed = await auth(req, url, env, ctx);
       if (authed) return authed;
       if (req.method !== "GET") return json({ error: "method not allowed" }, 405);
       if (url.pathname === "/health") {

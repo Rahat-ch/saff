@@ -13,7 +13,8 @@ const APP_REDIRECT = "saff://auth";
 type Session = { accessToken: string; refreshToken: string | null; expiresAt: number; name: string | null };
 type TokenReply = { accessToken: string; refreshToken: string | null; expiresIn: number; name: string | null };
 
-export type ShareResult = { noteId: string; status: string; published: boolean; postId: string | null };
+/** status "pending": Quran.com was still publishing when the Worker answered; it finishes on its own (no noteId yet). */
+export type ShareResult = { noteId: string | null; status: string; published: boolean; postId: string | null };
 
 const listeners = new Set<(name: string | null | undefined) => void>();
 let current: Session | null | undefined; // undefined: not read from the Keychain yet
@@ -84,7 +85,8 @@ async function post<T>(path: string, body: unknown, token?: string): Promise<T> 
       signal: abort.signal,
     });
   } catch {
-    throw new Error(abort.signal.aborted ? "Quran.com took too long to answer. Please try again." : "You seem to be offline. Please try again.");
+    if (abort.signal.aborted) throw Object.assign(new Error("Quran.com took too long to answer."), { timedOut: true });
+    throw new Error("You seem to be offline. Please try again.");
   } finally {
     clearTimeout(timer);
   }
@@ -163,13 +165,19 @@ export async function shareReflection(body: string, ranges: string[], publish: b
   try {
     return await post<ShareResult>("/share", { body, ranges, publish }, token);
   } catch (e) {
+    // Timed out: the Worker had the request, and Quran.com finishes publishing even when slow. Count it as sent;
+    // reporting a failure would invite a retry, which would post it twice.
+    if ((e as { timedOut?: boolean }).timedOut) return { noteId: null, status: "pending", published: false, postId: null };
     // The token was revoked or expired early: sign in again once, then try the share once more.
     if ((e as { status?: number }).status !== 401) throw e;
     await save(null);
     if ((await signIn()) === null) return null;
     const again = await accessToken();
     if (!again) throw new Error("Couldn't sign in. Please try again.");
-    return post<ShareResult>("/share", { body, ranges, publish }, again);
+    return await post<ShareResult>("/share", { body, ranges, publish }, again).catch((err) => {
+      if ((err as { timedOut?: boolean }).timedOut) return { noteId: null, status: "pending", published: false, postId: null };
+      throw err;
+    });
   }
 }
 

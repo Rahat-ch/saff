@@ -3,7 +3,7 @@
 Everything to paste into App Store Connect (team: Rahat Chowdhury, WQML2ZS3F2). Screenshots (the 1.0.4 redesign): `6.3/` (1206×2622, the
 size App Store Connect's iPhone slot asked for) and 1320×2868 copies here, in order 1-home (Mihrab), 2-listening,
 3-reader (Isha), 4-summary (Folio), 5-settings. Sample prayers, taken from Release builds in the simulator.
-Submitted to App Review on 2026-12-11 as 1.0.1 (3), manual release.
+1.0.1 (3) released 2026-12-11. 1.0.4 (7) submitted 2026-12-11, manual release, expedited review requested.
 
 ## App Information
 
@@ -26,23 +26,32 @@ Free. All countries except China mainland (it needs an ICP filing and security/A
 
 > Pray with full attention. Afterwards, see exactly which surahs and ayahs the imam recited in each rak'ah, with the Arabic and a translation to reflect on.
 
-**Description**
+**Description** (updated for 1.0.4)
 
 > Saff helps you understand the congregational prayer you just prayed.
 >
-> Tap Start right before the takbir, lock your phone, and pray as usual. When the prayer is over, Saff shows what the imam recited in each rak'ah: Al-Fatiha, then the surah and the exact ayahs, with the Arabic text and an English translation. Write a short reflection to keep with it.
+> Tap Start prayer just before the takbir, lock your phone, and pray as usual. When the prayer is over, Saff shows what the imam recited in each rak'ah: Al-Fatiha, then the surah and the exact ayahs, with the Arabic text and an English translation.
+>
+> READ AND REFLECT
+> • Tap any ayah to read it on its own, large and clear, with its meaning. Move to the previous or next ayah the imam recited.
+> • Write a reflection on the prayer. It is saved as you type and stays private on your phone.
+> • If you choose, share your reflection with the community on QuranReflect, and read what others reflected on the same ayahs.
 >
 > HOW IT WORKS
-> • Start before the prayer, then lock your phone. Saff listens until you tap Prayer finished.
+> • Start before the prayer, then lock your phone. Saff listens until you tap Prayer finished, or stops by itself after the recited rak'ahs.
 > • Recognition runs entirely on your iPhone. After a one-time 33 MB download on Wi-Fi, it works with no signal, so it is ready in any masjid.
 > • Made for prayers recited aloud: Fajr, Maghrib, Isha, Jumu'ah, Tarawih and Qiyam. Results are split by rak'ah, the way they were prayed. (Dhuhr and Asr are recited silently, so there is nothing to hear.)
 > • On long nights, start a new one before each set of rak'ahs. Saff listens for up to 30 minutes at a time.
 > • Rename a prayer (Fajr, Isha, Tarawih, Jumu'ah, Qiyam, Eid…) or delete one you don't need.
 >
+> THREE APPEARANCES
+> Mihrab, deep green and gold. Folio, warm paper for daytime reading. Isha, midnight indigo for after the prayer at night. Choose one in Settings.
+>
 > PRIVATE BY DESIGN
 > • The microphone is used only between Start and Prayer finished.
 > • The recording never leaves your phone and is deleted as soon as it has been analyzed.
-> • No accounts, no ads, no tracking.
+> • No account needed. Signing in with Quran ID is only for sharing a reflection, if you choose to.
+> • No ads, no tracking.
 >
 > Recitation recognition by Tilawa (tilawa.dev), CC BY 4.0. Quran text and translation from the Quran Foundation. Reference text from Tanzil.
 >

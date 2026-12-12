@@ -217,6 +217,9 @@ function ShareReflection({
   const name = useQuranId();
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
+  // The surahs chosen in the sheet, shared once the sheet has finished closing: iOS won't present Quran ID's sign-in
+  // sheet while another sheet is still being dismissed, and the sign-in would then never return.
+  const chosenRef = useRef<Segment[] | null>(null);
   const body = text.trim();
   const recited = segments.filter((s) => !s.isFatiha);
   const passages = recited.length > 0 ? recited : segments.filter((s) => s.isFatiha).slice(0, 1);
@@ -233,8 +236,19 @@ function ShareReflection({
     setPicking(true);
   }
 
-  async function share(chosen: Segment[]) {
+  function choose(chosen: Segment[]) {
+    chosenRef.current = chosen;
+    setBusy(true);
     setPicking(false);
+  }
+
+  function onSheetClosed() {
+    const chosen = chosenRef.current;
+    chosenRef.current = null;
+    if (chosen) share(chosen);
+  }
+
+  async function share(chosen: Segment[]) {
     setBusy(true);
     try {
       const ranges = chosen.map((s) => (s.isFatiha ? "1:1-1:7" : `${s.surah}:${s.fromAyah}-${s.surah}:${s.toAyah}`));
@@ -286,7 +300,8 @@ function ShareReflection({
         passages={passages}
         name={name}
         onCancel={() => setPicking(false)}
-        onShare={share}
+        onShare={choose}
+        onClosed={onSheetClosed}
       />
     </View>
   );
@@ -303,6 +318,7 @@ function ShareSheet({
   name,
   onCancel,
   onShare,
+  onClosed,
 }: {
   visible: boolean;
   body: string;
@@ -310,6 +326,7 @@ function ShareSheet({
   name: string | null | undefined;
   onCancel: () => void;
   onShare: (chosen: Segment[]) => void;
+  onClosed: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const [chosen, setChosen] = useState<boolean[]>(() => passages.map(() => true));
@@ -320,7 +337,13 @@ function ShareSheet({
   const label = (s: Segment) => (s.isFatiha ? "Al-Fatiha 1–7" : `${SURAH_NAMES[s.surah]} ${rangeLabel(s.surah, s.fromAyah, s.toAyah)}`);
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onCancel}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onCancel}
+      onDismiss={onClosed}
+    >
       <View style={[styles.pickSheet, { paddingBottom: insets.bottom + 20 }]}>
         <View style={styles.sheetBar}>
           <Pressable onPress={onCancel} hitSlop={14}>

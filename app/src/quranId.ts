@@ -69,12 +69,25 @@ function fromReply(r: TokenReply, previous?: Session | null): Session {
   };
 }
 
+/** Longest wait for the Worker (and Quran.com behind it) before giving up, so "Sharing…" can't hang. */
+const TIMEOUT_MS = 30_000;
+
 async function post<T>(path: string, body: unknown, token?: string): Promise<T> {
-  const r = await fetch(`${QURAN_URL}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify(body),
-  });
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
+  let r: Response;
+  try {
+    r = await fetch(`${QURAN_URL}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify(body),
+      signal: abort.signal,
+    });
+  } catch {
+    throw new Error(abort.signal.aborted ? "Quran.com took too long to answer. Please try again." : "You seem to be offline. Please try again.");
+  } finally {
+    clearTimeout(timer);
+  }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
     const err = new Error((j as { error?: string }).error ?? `Request failed (${r.status})`) as Error & { status?: number };

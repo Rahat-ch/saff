@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { Stack } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import * as Updates from "expo-updates";
 import { useFonts } from "expo-font";
@@ -54,11 +53,13 @@ function Screens() {
   const theme = useTheme();
   return (
     <>
-      <StatusBar style={theme.dark ? "light" : "dark"} />
       <Stack
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: theme.colors.bg },
+          // Set on every screen: iOS asks each screen for its status bar style, and the default follows the phone's
+          // light or dark mode rather than the appearance chosen in Saff.
+          statusBarStyle: theme.dark ? "light" : "dark",
           animation: "default",
         }}
       >

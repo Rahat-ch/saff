@@ -1,0 +1,116 @@
+/* The landing page at /. Colors come from theme.css. */
+.wrap { max-width: 1160px; margin: 0 auto; padding: 0 28px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 400; margin: 0; letter-spacing: -0.01em; }
+em { font-style: italic; color: var(--accent); }
+.center { text-align: center; }
+
+/* ---- hero: the artwork fades into the page behind the headline ---- */
+.hero { position: relative; min-height: min(760px, 92vh); display: flex; flex-direction: column; overflow: hidden; isolation: isolate; }
+.hero-art { position: absolute; inset: 0; z-index: -1; background-position: 72% 50%; }
+.hero-art::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, var(--bg) 0%, color-mix(in srgb, var(--bg) 88%, transparent) 30%, color-mix(in srgb, var(--bg) 20%, transparent) 62%, transparent 80%),
+              linear-gradient(0deg, var(--bg) 0%, transparent 28%); }
+:root[data-theme="folio"] .hero-art { background-position: 64% 62%; }
+:root[data-theme="isha"] .hero-art { background-position: 68% 12%; }
+
+.nav { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-top: 26px; padding-bottom: 26px; }
+.nav-links { display: flex; align-items: center; gap: 26px; }
+.nav-links > a:not(.pill) { color: var(--text); text-decoration: none; font-weight: 500; font-size: 15.5px; }
+.nav-links > a:not(.pill):hover { color: var(--accent); }
+.pill.small { min-height: 40px; padding: 0 18px; font-size: 15px; }
+
+.hero-copy { flex: 1; display: flex; flex-direction: column; justify-content: center; padding-bottom: 72px; }
+.hero > .wrap { width: 100%; }
+.hero h1 { font-size: clamp(44px, 6.6vw, 84px); line-height: 1.04; }
+.lead { font-size: 19px; color: var(--text-soft); max-width: 470px; margin: 24px 0 0; }
+.ctas { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 34px; }
+
+/* ---- sections ---- */
+.section { padding: 96px 28px; }
+.section-inner { padding-top: 96px; padding-bottom: 96px; }
+.band { background: var(--surface); border-block: 1px solid var(--line); }
+h2 { font-size: clamp(34px, 4.4vw, 50px); line-height: 1.1; margin-top: 10px; }
+.sub { color: var(--text-soft); max-width: 620px; margin: 14px auto 0; }
+
+.phone { display: block; width: 100%; height: auto; border-radius: 38px; box-shadow: 0 0 0 1px var(--line), 0 30px 70px var(--shadow); }
+
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 44px; margin: 56px 0 0; }
+.step { margin: 0; }
+.step .phone { max-width: 290px; margin: 0 auto; }
+.step figcaption { max-width: 320px; margin: 30px auto 0; }
+.n { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--accent); color: var(--accent); font: 400 17px/1 var(--display); }
+.step h3 { font-size: 25px; line-height: 1.2; margin-top: 14px; }
+.step p { color: var(--text-soft); font-size: 15.5px; margin: 8px 0 0; }
+
+.feature { display: grid; grid-template-columns: 330px minmax(0, 520px); gap: 88px; align-items: center; justify-content: center; padding-top: 96px; padding-bottom: 96px; }
+.feature p:not(.kicker) { color: var(--text-soft); font-size: 18px; }
+.feature .ornament { margin: 22px 0; max-width: 180px; }
+
+/* ---- the three appearances, drawn in their own colors whatever the page's appearance ---- */
+.looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 48px; }
+.look { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; border-radius: 26px; overflow: hidden; background: var(--l-bg); color: var(--l-text); box-shadow: 0 0 0 1px var(--line), 0 20px 50px var(--shadow); transition: transform .2s ease; }
+.look:hover { transform: translateY(-3px); }
+.look[aria-checked="true"] { box-shadow: 0 0 0 2px var(--accent), 0 20px 50px var(--shadow); }
+.look:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.look-art { display: block; aspect-ratio: 16 / 10; background: center / cover no-repeat; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.look-body { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 6px 22px 22px; text-align: center; }
+.look-ar { font: 400 28px/1.8 var(--arabic); }
+.look-en { font: 400 16px/1.45 var(--display); color: var(--l-soft); }
+.look-btn { margin-top: 6px; padding: 9px 22px; border-radius: 999px; background: var(--l-button); color: var(--l-button-text); font-weight: 600; font-size: 14.5px; }
+.look-name { padding: 14px 22px 18px; border-top: 1px solid var(--l-line); font-size: 15px; color: var(--l-soft); }
+.look-name b { color: var(--l-text); font: 400 19px/1 var(--display); margin-right: 6px; }
+.look-mihrab { --l-bg: #0C1D17; --l-text: #FFF9E9; --l-soft: #BBC6B9; --l-line: #2A4036; --l-button: #EACD9C; --l-button-text: #152E23; }
+.look-folio { --l-bg: #FFFAF0; --l-text: #263E31; --l-soft: #636958; --l-line: #DDD2BA; --l-button: #244A37; --l-button-text: #FFFBEF; }
+.look-isha { --l-bg: #10152C; --l-text: #F7F5FF; --l-soft: #BCBFD7; --l-line: #2E3559; --l-button: #C5CCFF; --l-button-text: #151832; }
+.look-mihrab .look-art { background-image: url("./art/mihrab.jpg"); background-position: 70% 50%; }
+.look-folio .look-art { background-image: url("./art/folio.jpg"); background-position: 62% 60%; }
+.look-isha .look-art { background-image: url("./art/isha.jpg"); background-position: 60% 40%; }
+
+.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-top: 48px; }
+.card { background: var(--bg); border: 1px solid var(--line); border-radius: 22px; padding: 26px; }
+.card h3 { font-size: 23px; }
+.card p { margin: 10px 0 0; color: var(--text-soft); font-size: 15.5px; }
+
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 48px; text-align: center; }
+.stat b { display: block; font: 400 clamp(46px, 6vw, 64px)/1.1 var(--display); color: var(--accent); }
+.stat span { display: block; color: var(--text-soft); font-size: 15.5px; max-width: 260px; margin: 8px auto 0; }
+.note { color: var(--text-soft); text-align: center; font-size: 14.5px; max-width: 720px; margin: 40px auto 0; }
+
+/* ---- closing: the artwork again, centered ---- */
+.closing { position: relative; isolation: isolate; overflow: hidden; text-align: center; padding: 140px 0; }
+.closing-art { position: absolute; inset: 0; z-index: -1; }
+.closing-art::after { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 72%, transparent); }
+.closing-art::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(var(--bg), transparent 30%, transparent 70%, var(--bg)); }
+.closing h2 { font-size: clamp(38px, 5.4vw, 64px); }
+.closing .ctas { justify-content: center; }
+
+footer.wrap { padding: 56px 28px 72px; color: var(--text-soft); font-size: 15px; text-align: center; border-top: 1px solid var(--line); }
+footer p { margin: 6px 0; }
+footer strong { color: var(--text); font-weight: 600; }
+.wordmark.small .tile { width: 32px; height: 32px; border-radius: 8px; }
+.wordmark.small b { font-size: 24px; }
+footer .wordmark { margin-bottom: 18px; }
+
+@media (max-width: 960px) {
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .feature { grid-template-columns: 1fr; gap: 48px; }
+  .feature .phone { max-width: 300px; margin: 0 auto; }
+  .nav-links > a:not(.pill) { display: none; }
+}
+@media (max-width: 760px) {
+  .wrap { padding: 0 20px; }
+  .hero { min-height: 0; }
+  .hero-art { position: relative; inset: auto; height: 62vw; max-height: 420px; margin-bottom: -18vw; z-index: 0; background-position: 66% 50%; }
+  .hero-art::after { background: linear-gradient(0deg, var(--bg) 4%, transparent 55%); }
+  .nav { position: absolute; top: 0; left: 0; right: 0; z-index: 1; padding: 16px 20px; }
+  .nav .pill.small { display: none; }
+  .hero-copy { position: relative; padding-bottom: 56px; }
+  .lead { font-size: 17.5px; }
+  .ctas .pill { flex: 1 1 100%; }
+  .section, .section-inner, .feature { padding-top: 72px; padding-bottom: 72px; }
+  .steps, .looks, .stats, .cards { grid-template-columns: 1fr; }
+  .steps { gap: 64px; }
+  .step .phone { max-width: 260px; }
+  .looks { max-width: 380px; margin-inline: auto; }
+  .closing { padding: 96px 0; }
+}

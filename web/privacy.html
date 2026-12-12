@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saff · Privacy</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#0C1D17">
+<script>try{var a=localStorage.getItem("saff-appearance");if(a==="folio"||a==="isha")document.documentElement.dataset.theme=a}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./src/theme.css">
+<style>
+  .top { max-width: 680px; margin: 0 auto; padding: 24px 22px 0; display: flex; align-items: center; justify-content: space-between; }
+  main { max-width: 680px; margin: 0 auto; padding: 40px 22px 80px; }
+  h1 { font: 400 44px/1.1 var(--display); margin: 0 0 6px; }
+  h2 { font: 400 25px/1.25 var(--display); margin: 38px 0 6px; }
+  p, li { color: var(--text-soft); }
+  strong { color: var(--text); }
+  .meta { margin: 0 0 28px; font-size: 15px; }
+</style>
+</head>
+<body>
+<div class="top"><a class="wordmark" href="/"><span class="tile"></span><b>Saff</b></a><div class="appearance" role="radiogroup" aria-label="Appearance"></div></div>
+<main>
+<h1>Saff privacy</h1>
+<p class="meta">Last updated 11 December 2026</p>
+
+<p>Saff listens to the imam's recitation during your prayer and shows which surahs and ayahs were recited.
+It was built so that your prayers stay on your phone.</p>
+
+<h2>The microphone</h2>
+<p>Saff uses the microphone only after you tap Start prayer (in the app, a widget or a control), and stops when you
+tap Prayer finished. The recording is saved on your iPhone only, unless you choose to share it yourself.</p>
+
+<h2>Recognition happens on your iPhone</h2>
+<p>Saff finds the ayahs with a speech model that runs on the phone itself. Your recording is never uploaded. Once the
+ayahs are found, the recording is deleted; only the result (surah and ayah numbers, with times) is kept.</p>
+
+<h2>What stays on your phone</h2>
+<ul>
+  <li>Your prayers' results and the reflections you write. They are not sent anywhere unless you choose to share one (below).</li>
+  <li>The recognition model and Quran reference, downloaded once from tilawa.dev.</li>
+  <li>The Quran text and translation of passages you've seen, so they open offline.</li>
+</ul>
+
+<h2>What goes over the network</h2>
+<ul>
+  <li><strong>Model download:</strong> once, from tilawa.dev. Saff turns off the model's anonymous usage counts.</li>
+  <li><strong>Quran text:</strong> to show a passage, Saff asks Saff's own server (a Cloudflare Worker) for that surah
+    and ayah range, for example "surah 87, ayahs 1 to 19". It gets the text and translation from the Quran Foundation.
+    The request contains only those numbers: no audio, no reflections, no account. Like any web request it comes from
+    your IP address, which Cloudflare handles to deliver it; Saff doesn't keep it or tie it to you.</li>
+</ul>
+
+<h2>Sharing a reflection (optional)</h2>
+<p>If you tap Share on a reflection, Saff asks you to sign in with Quran ID, the Quran Foundation's account. Sign-in
+  happens on the Quran Foundation's own page; Saff's server only completes it, and your sign-in is kept in your
+  iPhone's Keychain. The reflection you chose, with the surahs and ayahs it is on, is then saved as a note in your
+  Quran Foundation account and, if you choose, published on QuranReflect under your name. Saff's server passes it
+  along and keeps only whether the share succeeded, for up to 7 days. You can sign out in Saff at any time.</p>
+<p>Saff also shows public reflections that others posted on QuranReflect about the ayahs you prayed. Fetching them
+  sends only surah and ayah numbers.</p>
+
+<h2>No account needed, no ads or tracking</h2>
+<p>Saff needs no sign-up (Quran ID is only for sharing), and has no advertising, no analytics and no tracking. Deleting the app deletes everything it stored.</p>
+
+<h2>The web version</h2>
+<p>The web version at trysaff.com works the same way: recognition runs in your browser, and recordings
+you upload or make there never leave your device.</p>
+
+<h2>Contact</h2>
+<p>Questions or concerns: open an issue at <a href="https://github.com/Rahat-ch/saff/issues">github.com/Rahat-ch/saff</a>.</p>
+</main>
+<script type="module" src="./src/site.ts"></script>
+</body>
+</html>

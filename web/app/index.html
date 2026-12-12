@@ -3,51 +3,68 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Saff · Hear, understand, and reflect on what the imam recites</title>
-    <link rel="icon" href="../icon.svg" type="image/svg+xml">
-    <link rel="apple-touch-icon" href="../apple-touch-icon.png">
-    <meta name="description" content="Record a congregational prayer and Saff shows which ayahs the imam recited, with the Arabic and English translation." />
+    <title>Saff · Return to what you heard in prayer</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <meta name="description" content="Record a congregational prayer and Saff shows which ayahs the imam recited, with the Arabic and its meaning." />
+    <meta name="theme-color" content="#0C1D17">
+    <script>try{var a=localStorage.getItem("saff-appearance");if(a==="folio"||a==="isha")document.documentElement.dataset.theme=a}catch(e){}</script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Libre+Baskerville:ital,wght@0,400;1,400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../src/theme.css" />
     <link rel="stylesheet" href="../src/style.css" />
   </head>
   <body>
-    <main>
-      <header>
-        <h1><a href="../" style="color:inherit;text-decoration:none">Saff</a></h1>
-        <p class="tagline">Hear, understand, and reflect on what the imam recites.</p>
-      </header>
+    <header class="top">
+      <div class="art top-art" aria-hidden="true"></div>
+      <nav class="bar">
+        <a class="wordmark" href="/" aria-label="Saff home"><span class="tile"></span><b>Saff</b></a>
+        <div class="appearance" role="radiogroup" aria-label="Appearance"></div>
+      </nav>
+    </header>
 
-      <section id="start" class="panel">
+    <main>
+      <section id="start" class="panel start">
+        <button id="record" class="pill primary big">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg>
+          Start prayer
+        </button>
+        <p class="hint first">Tap just before the takbir</p>
         <p class="lead">
           You prayed behind the imam and didn't catch what he recited. Saff listens to the prayer and shows you each
-          surah and ayah, with the Arabic and the meaning.
+          surah and ayah, with the Arabic and its meaning.
         </p>
         <div class="actions">
-          <button id="record" class="primary">Start prayer</button>
-          <label class="secondary">
+          <label class="pill ghost">
             Upload a recording
             <input id="file" type="file" accept="audio/*,video/*" hidden />
           </label>
-          <button id="sample" class="secondary">Try a sample prayer</button>
+          <button id="sample" class="pill ghost">Try a sample prayer</button>
         </div>
         <p class="hint">
           Everything runs on this device: the recording never leaves it. The first time, Saff downloads the recognition
-          model (about 25–68 MB, once). On iPhone, the Saff app keeps listening with the screen locked. In a browser,
-          keep this tab open. Start right before the takbir. Dhuhr and Asr are recited silently, so there is nothing to
-          hear.
+          model (about 25–68 MB, once). In a browser, keep this tab open; the
+          <a href="https://apps.apple.com/app/saff-prayer-companion/id6845892912">iPhone app</a> keeps listening with the
+          screen locked. Dhuhr and Asr are recited silently, so there is nothing to hear.
         </p>
       </section>
 
-      <section id="recording" class="panel" hidden>
-        <p class="status">Listening to the prayer</p>
+      <section id="recording" class="panel listening" hidden>
+        <div class="rings" aria-hidden="true"><span></span><span></span><span></span>
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg>
+        </div>
+        <p class="kicker">Listening</p>
         <p id="timer" class="timer">0:00</p>
         <p id="live" class="live"></p>
-        <button id="stop" class="stop">Prayer finished</button>
+        <p class="hint">Keep this tab open and pray.</p>
+        <button id="stop" class="pill primary wide">Prayer finished</button>
       </section>
 
       <section id="working" class="panel" hidden>
         <div class="spinner"></div>
         <p id="working-text">Finding the ayahs…</p>
-        <progress id="progress" class="bar" max="1" value="0" hidden></progress>
+        <progress id="progress" class="progress" max="1" value="0" hidden></progress>
         <p id="working-detail" class="working-detail"></p>
       </section>
 
@@ -58,9 +75,10 @@
         recognition by <a href="https://tilawa.dev">Tilawa (tilawa.dev)</a> by
         <a href="https://github.com/yazinsai/tilawa">Yazin</a>, CC BY 4.0. Quran reference text from
         <a href="https://tanzil.net">Tanzil</a>. Sample prayer recitation by Mishary Alafasy, streamed from
-        <a href="https://quran.com">Quran.com</a>. Built for BuildGood 2026.
+        <a href="https://quran.com">Quran.com</a>. Built for BuildGood 2026 · <a href="/privacy.html">Privacy</a>
       </footer>
     </main>
+    <script type="module" src="../src/site.ts"></script>
     <script type="module" src="../src/main.ts"></script>
   </body>
 </html>

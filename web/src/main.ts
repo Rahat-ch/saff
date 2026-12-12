@@ -235,7 +235,7 @@ async function analyzeSamples(samples: Float32Array, sampleRate: number) {
 // ---- results ----
 function fail(msg: string) {
   show("results");
-  $("results").innerHTML = `<p class="error">${esc(msg)}</p><div class="again"><button class="secondary" id="again">Start over</button></div>`;
+  $("results").innerHTML = `<p class="error">${esc(msg)}</p><div class="again"><button class="pill ghost" id="again">Start over</button></div>`;
   $("again").onclick = () => show("start");
 }
 
@@ -247,12 +247,13 @@ function render(rakahs: Rakah[], durationSec: number) {
     <div class="summary">
       <h2>What the imam recited</h2>
       <p class="meta">${clock(durationSec)} of prayer · ${rakahs.length} rak'ah${rakahs.length === 1 ? "" : "s"} heard</p>
+      <div class="ornament"><i></i></div>
       ${recited.length ? "" : `<p class="meta">Only Al-Fatiha was recognized. Dhuhr and Asr, and the last rak'ahs of Maghrib and Isha, are recited silently.</p>`}
     </div>`;
   for (const rk of rakahs) {
     const box = document.createElement("div");
     box.className = "rakah";
-    box.innerHTML = `<div class="rakah-label">Rak'ah ${rk.index}</div>`;
+    box.innerHTML = `<p class="kicker">Rak'ah ${rk.index}</p>`;
     for (const s of rk.segments) {
       if (s.isFatiha) {
         box.insertAdjacentHTML("beforeend", `<p class="fatiha">Al-Fatiha · ${clock(s.startSec)}</p>`);
@@ -291,9 +292,10 @@ function render(rakahs: Rakah[], durationSec: number) {
   }
   el.insertAdjacentHTML(
     "beforeend",
-    `<div class="rakah"><div class="rakah-label">Reflection</div>
-      <textarea placeholder="What stayed with you from this prayer?"></textarea></div>
-     <div class="again"><button class="secondary" id="again">Record another prayer</button></div>`,
+    `<div class="rakah"><p class="kicker">Prayer reflection</p>
+      <textarea aria-label="Prayer reflection" placeholder="What stayed with you from this prayer?"></textarea>
+      <p class="private">Stays in this tab. It isn't saved or sent anywhere.</p></div>
+     <div class="again"><button class="pill ghost" id="again">Record another prayer</button></div>`,
   );
   $("again").onclick = () => show("start");
 }

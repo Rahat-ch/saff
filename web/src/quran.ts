@@ -50,3 +50,37 @@ export function passage(n: number, from: number, to: number): Promise<Passage> {
 export function surah(n: number): Promise<SurahInfo> {
   return passage(n, 1, 1).then((p) => p.surah);
 }
+
+/** A public QuranReflect reflection on a passage (read only, no sign-in). Same shape as the iPhone app's. */
+export interface Reflection {
+  id: string;
+  author: { name: string; username: string; verified: boolean; avatar: string | null };
+  kind: string;
+  excerpt: string;
+  body?: string;
+  truncated: boolean;
+  likes: number;
+  comments: number;
+  publishedAt: string;
+  url: string;
+}
+
+export interface Reflections {
+  surah: number;
+  from: number;
+  to: number;
+  total: number;
+  reflections: Reflection[];
+}
+
+const reflectionCache = new Map<string, Promise<Reflections>>();
+/** What others reflected on ayahs `from`..`to` of surah `n`, from QuranReflect through the Worker. */
+export function reflections(n: number, from: number, to: number): Promise<Reflections> {
+  return memo(reflectionCache, `${n}:${from}-${to}`, async () => {
+    const res = await fetch(`${BASE}/reflections?v=2&surah=${n}&from=${from}&to=${to}`, { headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error(`Reflections ${res.status}`);
+    return (await res.json()) as Reflections;
+  });
+}
+
+export const QURAN_URL = BASE;

@@ -25,6 +25,11 @@ test("start sends the app's PKCE challenge, state and nonce to Quran ID, with th
 test("callback hands code and state (or the error) on to the app", () => {
   assert.equal(client().appRedirect(new URLSearchParams({ code: "abc", state: "xyz", extra: "no" })), "saff://auth?code=abc&state=xyz");
   assert.equal(client().appRedirect(new URLSearchParams({ error: "access_denied", state: "xyz" })), "saff://auth?state=xyz&error=access_denied");
+  // A sign-in started on the website goes back to the website, always the fixed address.
+  assert.equal(
+    client().appRedirect(new URLSearchParams({ code: "abc", state: "web_xyz" })),
+    "https://trysaff.com/app/?code=abc&state=web_xyz",
+  );
 });
 
 test("token exchange uses the secret, the verifier and the Worker redirect; returns the name from the ID token", async () => {

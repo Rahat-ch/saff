@@ -3,10 +3,13 @@
 import { createTilawa, prepareMicrophone, type Tilawa } from "@tilawa/core/web";
 import type { EngineEvent, TilawaSession } from "@tilawa/core";
 import { levelDb, summarize, type Lock, type Rakah } from "./summarize.ts";
-import { passage, surah } from "./quran.ts";
+import { surah } from "./quran.ts";
+import { newId, savePrayer, type SavedPrayer } from "./store.ts";
+import { renderList, renderPrayer, renderReader, resumeShare } from "./prayer.ts";
+import { finishSignIn } from "./quranId.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const panels = ["start", "recording", "working", "results"] as const;
+const panels = ["start", "recording", "working", "results", "reader"] as const;
 function show(id: (typeof panels)[number]) {
   for (const p of panels) $(p).hidden = p !== id;
 }
@@ -27,6 +30,31 @@ function working(text: string, fraction?: number, detail = "") {
   bar.hidden = fraction === undefined;
   if (fraction !== undefined) bar.value = fraction;
   $("working-detail").textContent = detail;
+}
+
+// ---- which screen: the URL hash says (see prayer.ts), so back and forward work ----
+function route() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  const id = q.get("prayer");
+  if (id && q.has("seg")) {
+    show("reader");
+    renderReader(id, Number(q.get("seg")), Number(q.get("ayah")));
+  } else if (id) {
+    show("results");
+    renderPrayer(id);
+  } else {
+    show("start");
+    renderList();
+  }
+  window.scrollTo(0, 0);
+}
+window.addEventListener("hashchange", route);
+
+/** Saves an analyzed prayer in this browser and opens it. */
+function finished(rakahs: Rakah[], durationSec: number, meta: Pick<SavedPrayer, "startedAt" | "name" | "sample">) {
+  const p: SavedPrayer = { id: newId(), durationSec, rakahs, ...meta };
+  savePrayer(p);
+  location.hash = `#prayer=${encodeURIComponent(p.id)}`;
 }
 
 // ---- model ----
@@ -78,6 +106,7 @@ $("record").onclick = async () => {
   try {
     const tilawa = await getTilawa();
     const session = tilawa.startFreeRecitation();
+    const startedAt = new Date().toISOString();
     let lastKey = "";
     const locks = collectLocks(session, (l) => {
       const key = `${l.surah}:${l.ayah}`;
@@ -111,7 +140,7 @@ $("record").onclick = async () => {
       const durationSec = session.now() / 1000;
       session.dispose();
       const levels = Array.from(power, (p) => (p && p.n ? 10 * Math.log10(p.sum / p.n || 1e-12) : -120));
-      render(summarize(locks, { levels }).rakahs, durationSec);
+      finished(summarize(locks, { levels }).rakahs, durationSec, { startedAt });
     };
   } catch (e) {
     prepared.release();
@@ -133,42 +162,25 @@ $<HTMLInputElement>("file").onchange = (e) => {
   const input = e.target as HTMLInputElement;
   const f = input.files?.[0];
   input.value = "";
-  if (f) analyze(f);
+  if (f) analyze(f, { startedAt: new Date(f.lastModified || Date.now()).toISOString() });
 };
 
-// A sample prayer built in the browser from Quran.com's public recitation audio (Mishary Alafasy), so nothing is
-// re-hosted: two rak'ahs as in Jumu'ah, Al-Fatiha + Al-A'la, then Al-Fatiha + Al-Ghashiyah, with gaps for the
-// movements between them.
-const SAMPLE_RECITER = "https://download.quranicaudio.com/qdc/mishari_al_afasy/murattal";
-const SAMPLE_PRAYER: { surah: number; silenceBeforeSec: number }[] = [
-  { surah: 1, silenceBeforeSec: 4 },
-  { surah: 87, silenceBeforeSec: 4 },
-  { surah: 1, silenceBeforeSec: 45 }, // ruku', sujud, standing up
-  { surah: 88, silenceBeforeSec: 4 },
-];
+// The sample prayer: a real Fajr at the Islamic Center of Frisco (13 Dec 2026), recorded on the iPhone app and shared
+// with the imam's permission. Two rak'ahs: Al-Fatiha + Ar-Rahman 55:60–78, then Al-Fatiha + Al-Hashr 59:18–24.
+// Trimmed after the recitation, before the dua (see GitHub issue #1).
+const SAMPLE_URL = "/sample-fajr-icf.m4a";
+const SAMPLE_STARTED_AT = "2026-12-13T12:30:45.967Z";
 $("sample").onclick = async () => {
+  let audio: Blob;
   try {
     working("Loading the sample prayer…");
-    const parts = await Promise.all(
-      SAMPLE_PRAYER.map(async ({ surah }) => {
-        const res = await fetch(`${SAMPLE_RECITER}/${surah}.mp3`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return decode(await res.blob());
-      }),
-    );
-    const sampleRate = parts[0]!.sampleRate;
-    const total = SAMPLE_PRAYER.reduce((n, p, i) => n + Math.round(p.silenceBeforeSec * sampleRate) + parts[i]!.samples.length, 0);
-    const samples = new Float32Array(total);
-    let at = 0;
-    SAMPLE_PRAYER.forEach((p, i) => {
-      at += Math.round(p.silenceBeforeSec * sampleRate);
-      samples.set(parts[i]!.samples, at);
-      at += parts[i]!.samples.length;
-    });
-    analyzeSamples(samples, sampleRate);
+    const res = await fetch(SAMPLE_URL);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    audio = await res.blob();
   } catch {
-    fail("The sample prayer isn't available right now. Check your connection and try again.");
+    return fail("The sample prayer isn't available right now. Check your connection and try again.");
   }
+  analyze(audio, { startedAt: SAMPLE_STARTED_AT, name: "Fajr", sample: true });
 };
 
 /** Decodes any audio the browser can play to mono samples. Resamples to 16 kHz, the rate tilawa listens at. */
@@ -183,7 +195,9 @@ async function decode(audio: Blob): Promise<{ samples: Float32Array; sampleRate:
   return { samples, sampleRate: buf.sampleRate };
 }
 
-async function analyze(audio: Blob) {
+type Meta = Pick<SavedPrayer, "startedAt" | "name" | "sample">;
+
+async function analyze(audio: Blob, meta: Meta) {
   try {
     working("Reading the recording…");
     let decoded;
@@ -192,13 +206,13 @@ async function analyze(audio: Blob) {
     } catch {
       throw new Error("This browser can't read that audio file. Try an m4a, mp3 or wav recording.");
     }
-    await analyzeSamples(decoded.samples, decoded.sampleRate);
+    await analyzeSamples(decoded.samples, decoded.sampleRate, meta);
   } catch (e) {
     fail(`Couldn't analyze the prayer. ${(e as Error).message}`);
   }
 }
 
-async function analyzeSamples(samples: Float32Array, sampleRate: number) {
+async function analyzeSamples(samples: Float32Array, sampleRate: number, meta: Meta) {
   try {
     const tilawa = await getTilawa();
     const session = tilawa.startFreeRecitation();
@@ -226,7 +240,7 @@ async function analyzeSamples(samples: Float32Array, sampleRate: number) {
       session.dispose();
     }
     console.info(`[saff] ${durationSec.toFixed(1)} s of audio processed in ${((performance.now() - t0) / 1000).toFixed(1)} s`, locks);
-    render(summarize(locks, { levels }).rakahs, durationSec);
+    finished(summarize(locks, { levels }).rakahs, durationSec, meta);
   } catch (e) {
     fail(`Couldn't analyze the prayer. ${(e as Error).message}`);
   }
@@ -236,66 +250,17 @@ async function analyzeSamples(samples: Float32Array, sampleRate: number) {
 function fail(msg: string) {
   show("results");
   $("results").innerHTML = `<p class="error">${esc(msg)}</p><div class="again"><button class="pill ghost" id="again">Start over</button></div>`;
-  $("again").onclick = () => show("start");
+  $("again").onclick = () => (location.hash ? (location.hash = "") : route());
 }
 
-function render(rakahs: Rakah[], durationSec: number) {
-  show("results");
-  const recited = rakahs.flatMap((x) => x.segments.filter((s) => !s.isFatiha));
-  const el = $("results");
-  el.innerHTML = `
-    <div class="summary">
-      <h2>What the imam recited</h2>
-      <p class="meta">${clock(durationSec)} of prayer · ${rakahs.length} rak'ah${rakahs.length === 1 ? "" : "s"} heard</p>
-      <div class="ornament"><i></i></div>
-      ${recited.length ? "" : `<p class="meta">Only Al-Fatiha was recognized. Dhuhr and Asr, and the last rak'ahs of Maghrib and Isha, are recited silently.</p>`}
-    </div>`;
-  for (const rk of rakahs) {
-    const box = document.createElement("div");
-    box.className = "rakah";
-    box.innerHTML = `<p class="kicker">Rak'ah ${rk.index}</p>`;
-    for (const s of rk.segments) {
-      if (s.isFatiha) {
-        box.insertAdjacentHTML("beforeend", `<p class="fatiha">Al-Fatiha · ${clock(s.startSec)}</p>`);
-        continue;
-      }
-      const range = `${s.surah}:${s.fromAyah}${s.toAyah !== s.fromAyah ? "–" + s.toAyah : ""}`;
-      const card = document.createElement("div");
-      card.className = "card";
-      card.innerHTML = `<div class="card-head"><div class="names"><p class="surah">Surah ${s.surah}</p>
-        <p class="meta">${range} · ${clock(s.startSec)}</p></div></div>
-        <div class="spinner"></div>`;
-      box.appendChild(card);
-      passage(s.surah, s.fromAyah, s.toAyah).then(
-        (p) => {
-          card.innerHTML = `
-            <div class="card-head">
-              <div class="names">
-                <p class="surah">${esc(p.surah.nameSimple)}</p>
-                <p class="meta">${esc(p.surah.translatedName)} · ${range} · ${clock(s.startSec)}</p>
-              </div>
-              <span class="surah-ar">${esc(p.surah.nameArabic)}</span>
-            </div>
-            ${p.verses
-              .map(
-                (v) => `<div class="verse">
-                  <p class="arabic">${esc(v.textUthmani)} <span class="ayah-num">﴿${v.ayah}﴾</span></p>
-                  <p class="translation"><a href="https://quran.com/${v.key.replace(":", "/")}" target="_blank" rel="noopener">${v.ayah}.</a> ${esc(v.translation)}</p>
-                </div>`,
-              )
-              .join("")}`;
-        },
-        (e) => (card.querySelector(".spinner")!.outerHTML = `<p class="error">${esc(String(e.message ?? e))}</p>`),
-      );
-    }
-    el.appendChild(box);
-  }
-  el.insertAdjacentHTML(
-    "beforeend",
-    `<div class="rakah"><p class="kicker">Prayer reflection</p>
-      <textarea aria-label="Prayer reflection" placeholder="What stayed with you from this prayer?"></textarea>
-      <p class="private">Stays in this tab. It isn't saved or sent anywhere.</p></div>
-     <div class="again"><button class="pill ghost" id="again">Record another prayer</button></div>`,
-  );
-  $("again").onclick = () => show("start");
-}
+// ---- start: finish a Quran ID sign-in if the page was opened by one, then show the right screen ----
+finishSignIn().then(
+  (done) => {
+    route();
+    if (done?.resume) resumeShare(done.resume);
+  },
+  (e) => {
+    route();
+    fail((e as Error).message);
+  },
+);

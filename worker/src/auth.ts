@@ -6,6 +6,7 @@
 //
 // GET  /auth/start?code_challenge=&state=&nonce=  ->  302 to Quran ID's sign-in page
 // GET  /auth/callback?code=&state=                ->  302 to saff://auth?code=&state=
+//      (or to the web app, https://trysaff.com/app/, when the state starts with "web_": the website made it)
 // POST /auth/token    { code, code_verifier }     ->  { accessToken, refreshToken, expiresIn, name }
 // POST /auth/refresh  { refreshToken }            ->  same shape
 // POST /share  Authorization: Bearer <access>  { body, ranges, publish }  ->  { noteId, published, postId?, status }
@@ -25,6 +26,10 @@ const HOSTS = {
 
 export const AUTH_SCOPE = "openid offline_access profile note";
 export const APP_REDIRECT = "saff://auth";
+/** Where sign-ins started by the web app return. A fixed address, never taken from the request. */
+export const WEB_REDIRECT = "https://trysaff.com/app/";
+/** The web app starts its state with this, so the callback knows to send the answer back to the website. */
+export const WEB_STATE_PREFIX = "web_";
 /** Quran Foundation's limits for a note body. */
 export const MIN_NOTE = 6;
 export const MAX_NOTE = 10_000;
@@ -110,14 +115,15 @@ export class QuranId {
     return `${HOSTS[this.env].authorize}?${p}`;
   }
 
-  /** Where Quran ID's answer goes: on to the app, code (or error) and state untouched. */
+  /** Where Quran ID's answer goes: on to the app (or the web app), code (or error) and state untouched. */
   appRedirect(q: URLSearchParams): string {
     const out = new URLSearchParams();
     for (const k of ["code", "state", "error", "error_description"]) {
       const v = q.get(k);
       if (v !== null) out.set(k, v.slice(0, 2000));
     }
-    return `${APP_REDIRECT}?${out}`;
+    const web = q.get("state")?.startsWith(WEB_STATE_PREFIX);
+    return `${web ? WEB_REDIRECT : APP_REDIRECT}?${out}`;
   }
 
   private async tokenRequest(body: Record<string, string>): Promise<Session> {

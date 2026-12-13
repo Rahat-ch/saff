@@ -112,16 +112,12 @@ test("QF: a 401 re-requests the token and retries once", async () => {
   assert.equal(calls.filter((c) => c.url.endsWith("/oauth2/token")).length, 2);
 });
 
-test("no credentials: public quran.com API without auth headers", async () => {
-  const { calls, impl } = fakeQf();
-  const src = new QuranSource({ fetch: impl, log: () => {} });
-  assert.equal(src.source, "quran.com-public");
-  await src.passage(2, 1, 1);
-  assert.ok(calls.every((c) => c.url.startsWith("https://api.quran.com/api/v4/") && !c.headers["x-auth-token"]));
+test("no credentials: refuses to start rather than use another source", () => {
+  assert.throws(() => new QuranSource({ log: () => {} }), /QF_CLIENT_ID and QF_CLIENT_SECRET are required/);
 });
 
 test("rejects bad ranges", async () => {
-  const src = new QuranSource({ log: () => {} });
+  const src = qf(fakeQf().impl);
   await assert.rejects(async () => src.passage(115, 1, 1), { status: 400 });
   await assert.rejects(async () => src.passage(1, 5, 2), { status: 400 });
 });

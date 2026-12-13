@@ -1,6 +1,6 @@
 // Passages from the Quran Foundation Content API (OAuth2 client credentials).
 // Ported from server/src/quran.ts for Cloudflare Workers.
-// Without QF credentials it falls back to the public api.quran.com v4 API, which has the same shapes.
+// Quran text only ever comes from Quran Foundation (the BuildGood Quran track requires it): no other source.
 
 export const SAHIH_INTERNATIONAL = 20;
 
@@ -8,7 +8,6 @@ const QF_HOSTS = {
   production: { auth: "https://oauth2.quran.foundation", api: "https://apis.quran.foundation/content/api/v4" },
   prelive: { auth: "https://prelive-oauth2.quran.foundation", api: "https://apis-prelive.quran.foundation/content/api/v4" },
 } as const;
-const PUBLIC_API = "https://api.quran.com/api/v4";
 const MAX_CACHED_PASSAGES = 2000;
 
 // New Backend/server apps hold the granular scopes and get invalid_scope for `content`; older credentials
@@ -80,8 +79,8 @@ interface VerseJson {
 }
 
 export class QuranSource {
-  readonly source: "quran-foundation" | "quran.com-public";
-  readonly env: keyof typeof QF_HOSTS | null;
+  readonly source = "quran-foundation" as const;
+  readonly env: keyof typeof QF_HOSTS;
   private readonly base: string;
   private readonly opts: QuranSourceOptions;
   private readonly fetch: Fetch;
@@ -95,22 +94,15 @@ export class QuranSource {
     this.fetch = opts.fetch ?? ((input, init) => fetch(input, init)); // unbound `fetch` throws "Illegal invocation" on Workers
     this.scope = opts.scope;
     const log = opts.log ?? ((m: string) => console.warn(m));
-    if (opts.clientId && opts.clientSecret) {
-      this.source = "quran-foundation";
-      this.env = opts.env === "prelive" ? "prelive" : "production";
-      this.base = QF_HOSTS[this.env].api;
-      if (this.env === "prelive") log("[quran] QF_ENV=prelive: the pre-live dataset only has surahs 1 and 2.");
-    } else {
-      this.source = "quran.com-public";
-      this.env = null;
-      this.base = PUBLIC_API;
-      log("[quran] QF_CLIENT_ID / QF_CLIENT_SECRET not set: falling back to the public api.quran.com v4 API.");
-    }
+    if (!opts.clientId || !opts.clientSecret) throw new Error("QF_CLIENT_ID and QF_CLIENT_SECRET are required");
+    this.env = opts.env === "prelive" ? "prelive" : "production";
+    this.base = QF_HOSTS[this.env].api;
+    if (this.env === "prelive") log("[quran] QF_ENV=prelive: the pre-live dataset only has surahs 1 and 2.");
   }
 
   private async requestToken(scope: string): Promise<Response> {
     const { clientId, clientSecret } = this.opts;
-    return this.fetch(`${QF_HOSTS[this.env!].auth}/oauth2/token`, {
+    return this.fetch(`${QF_HOSTS[this.env].auth}/oauth2/token`, {
       method: "POST",
       headers: {
         Authorization: `Basic ${btoa(`${clientId}:${clientSecret}`)}`,
@@ -143,12 +135,10 @@ export class QuranSource {
   private async get<T>(path: string, params: Record<string, string | number>, retried = false): Promise<T> {
     const url = `${this.base}${path}?${new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]))}`;
     const headers: Record<string, string> = { Accept: "application/json" };
-    if (this.source === "quran-foundation") {
-      headers["x-auth-token"] = await this.accessToken();
-      headers["x-client-id"] = this.opts.clientId!;
-    }
+    headers["x-auth-token"] = await this.accessToken();
+    headers["x-client-id"] = this.opts.clientId!;
     const res = await this.fetch(url, { headers });
-    if (res.status === 401 && this.source === "quran-foundation" && !retried) {
+    if (res.status === 401 && !retried) {
       this.token = null;
       return this.get(path, params, true);
     }

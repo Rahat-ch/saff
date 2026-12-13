@@ -44,9 +44,8 @@ credited as "Tilawa (tilawa.dev)" with the sources listed in its
 
 Also used:
 
-- **Quran text and translation:** [Quran Foundation](https://quran.foundation) Content API, through `worker/`;
-  English translation by M.A.S. Abdel Haleem (the one translation on QF's pre-live environment). Until production
-  access is approved, surahs pre-live doesn't hold come from the public api.quran.com API.
+- **Quran text and translation:** [Quran Foundation](https://quran.foundation) Content API (production), through `worker/`;
+  English translation by M.A.S. Abdel Haleem. Quran text comes from nowhere else.
 - **Quran reference text:** [Tanzil](https://tanzil.net) (through Tilawa's reference).
 - **Runtime:** ONNX Runtime (MIT), Expo, React Native, Cloudflare Workers. The iOS build fixes for
   onnxruntime-react-native (`app/plugins/`) follow Tilawa's documentation.

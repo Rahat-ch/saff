@@ -12,7 +12,7 @@ import { AuthError, QuranId } from "./auth.ts";
 export interface Env {
   QF_CLIENT_ID?: string;
   QF_CLIENT_SECRET?: string;
-  /** "prelive" until production access is approved. */
+  /** "production" (set in wrangler.jsonc); "prelive" only for testing. */
   QF_ENV?: string;
   QF_SCOPE?: string;
   /** Translation resource id. Pre-live only has 85 (M.A.S. Abdel Haleem); production also has 20 (Sahih International). */
@@ -37,7 +37,6 @@ const CACHE_SECONDS = 60 * 60 * 24 * 7;
 
 // Per isolate: keeps the QF token and in-memory passages between requests.
 let qf: { key: string; source: QuranSource } | undefined;
-let publicSource: QuranSource | undefined;
 let reflect: { key: string; source: ReflectSource } | undefined;
 
 function reflectSource(env: Env): ReflectSource {
@@ -149,8 +148,7 @@ function sources(env: Env) {
       }),
     };
   }
-  publicSource ??= new QuranSource({ log: () => {} });
-  return { primary: env.QF_CLIENT_ID && env.QF_CLIENT_SECRET ? qf!.source : null, fallback: publicSource };
+  return { primary: env.QF_CLIENT_ID && env.QF_CLIENT_SECRET ? qf!.source : null };
 }
 
 function json(body: unknown, status = 200, extra: Record<string, string> = {}) {
@@ -166,22 +164,13 @@ async function passage(url: URL, env: Env): Promise<Response> {
   const surah = int(url.searchParams.get("surah"));
   const from = int(url.searchParams.get("from"));
   const to = int(url.searchParams.get("to"));
-  const { primary, fallback } = sources(env);
+  const { primary } = sources(env);
   const qfTranslation = int(env.QF_TRANSLATION ?? "") || 85;
-  let result: Passage;
-  let source: string;
-  try {
-    if (!primary) throw new PassageError(503, "no QF credentials");
-    result = await primary.passage(surah, from, to, qfTranslation);
-    if (result.verses.length === 0 || result.verses.some((v) => !v.textUthmani)) throw new PassageError(502, "QF returned no text");
-    source = `quran-foundation-${primary.env}`;
-  } catch (e) {
-    if (e instanceof PassageError && e.status === 400) throw e;
-    // QF pre-live doesn't hold every surah; keep the app working with the public quran.com API (same shapes).
-    result = await fallback.passage(surah, from, to, qfTranslation); // same translation as QF, so cards match
-    source = "quran.com-public";
-    if (primary) console.warn(`[passage] QF failed for ${surah}:${from}-${to}, used quran.com: ${(e as Error).message}`);
-  }
+  // Quran text only ever comes from Quran Foundation: if it can't answer, say so rather than use another source.
+  if (!primary) throw new PassageError(503, "Quran Foundation credentials are not configured");
+  const result = await primary.passage(surah, from, to, qfTranslation);
+  if (result.verses.length === 0 || result.verses.some((v) => !v.textUthmani)) throw new PassageError(502, "Quran Foundation returned no text");
+  const source = `quran-foundation-${primary.env}`;
   return json(result, 200, { "Cache-Control": `public, max-age=${CACHE_SECONDS}`, "X-Saff-Source": source });
 }
 
@@ -195,7 +184,7 @@ export default {
       if (req.method !== "GET") return json({ error: "method not allowed" }, 405);
       if (url.pathname === "/health") {
         const { primary } = sources(env);
-        return json({ ok: true, source: primary ? `quran-foundation-${primary.env}` : "quran.com-public", translation: int(env.QF_TRANSLATION ?? "") || 85 });
+        return json({ ok: true, source: primary ? `quran-foundation-${primary.env}` : "not-configured", translation: int(env.QF_TRANSLATION ?? "") || 85 });
       }
       if (url.pathname === "/reflections") return await reflections(url, env, ctx);
       if (url.pathname !== "/passage") return json({ error: "not found" }, 404);
@@ -205,8 +194,7 @@ export default {
       const hit = await cache.match(key);
       if (hit) return hit;
       const res = await passage(url, env);
-      // Only cache answers from QF, so a fallback answer is retried against QF later.
-      if (res.headers.get("X-Saff-Source")?.startsWith("quran-foundation")) ctx.waitUntil(cache.put(key, res.clone()));
+      ctx.waitUntil(cache.put(key, res.clone()));
       return res;
     } catch (e) {
       const status = e instanceof PassageError || e instanceof ReflectError || e instanceof AuthError ? e.status : 500;

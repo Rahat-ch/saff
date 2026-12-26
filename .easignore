@@ -1,0 +1,21 @@
+# What EAS uploads to build the app: only app/. (This file replaces .gitignore for EAS, so ignored files are repeated.)
+/*
+!/app
+node_modules/
+.expo/
+.claude/
+dist/
+/app/ios
+/app/android
+.DS_Store
+.env*
+.dev.vars
+*.onnx
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+google-service-account*.json

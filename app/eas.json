@@ -10,6 +10,11 @@
       "ios": { "simulator": false },
       "channel": "development"
     },
+    "android-dev": {
+      "extends": "development",
+      "env": { "APP_VARIANT": "dev", "NPM_CONFIG_LEGACY_PEER_DEPS": "true" },
+      "android": { "buildType": "apk" }
+    },
     "development-simulator": {
       "developmentClient": true,
       "distribution": "internal",

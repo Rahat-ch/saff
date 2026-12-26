@@ -1,8 +1,8 @@
 /** @type {import('@bacons/apple-targets/app.plugin').Config} */
-module.exports = {
+module.exports = (config) => ({
   type: "widget",
   name: "SaffWidget",
-  displayName: "Saff",
+  displayName: config.name, // "Saff", or "Saff Dev"
   icon: "../../assets/icon.png",
   // Home Screen and Lock Screen widgets need iOS 17 (containerBackground).
   // The Control Center control is gated to iOS 18 in Swift.
@@ -16,4 +16,4 @@ module.exports = {
     saffAccent: "#EACD9C",
     saffButtonText: "#152E23",
   },
-};
+});

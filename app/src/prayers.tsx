@@ -18,6 +18,7 @@ import { recognizeFile, prepare, isReady, startLiveAnalysis, warmUp, type LiveAn
 import { stopContext } from "./endOfRecitation";
 import type { Recognition } from "./api";
 import { getSettings } from "./settings";
+import { KEEP_RECORDINGS } from "./variant";
 import { audioFile, beginRecording, deletePrayer, finishRecording, listPrayers, recoverInterrupted, savePrayer, type Prayer } from "./store";
 
 /** How often live analysis reads what the recorder has written. */
@@ -114,9 +115,10 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
     setPrayers((list) => list.filter((x) => x.id !== p.id));
   }
 
-  /** Saves the result, then deletes the audio: once the ayahs are identified it isn't needed. */
+  /** Saves the result, then deletes the audio: once the ayahs are identified it isn't needed (Saff Dev keeps it). */
   async function succeed(analyzing: Prayer, result: Recognition) {
     await update({ ...analyzing, status: "done", result });
+    if (KEEP_RECORDINGS) return void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     try {
       const audio = audioFile(analyzing);
       if (audio.exists) audio.delete();

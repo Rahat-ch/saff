@@ -1,7 +1,7 @@
 import { Directory, File, FileMode, Paths } from "expo-file-system";
 import type { Recognition } from "./api";
 
-// Each prayer is two files in Documents/prayers: <id><ext> (audio, deleted once analyzed) and <id>.json (this record).
+// Each prayer is two files in Documents/prayers: <id><ext> (audio, deleted once analyzed except in Saff Dev) and <id>.json (this record).
 // A prayer is saved the moment recording starts (status "recording"), so if iOS closes the app mid-prayer the
 // recording is found and recovered on the next launch instead of vanishing.
 export type Prayer = {

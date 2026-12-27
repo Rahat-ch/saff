@@ -140,6 +140,22 @@ function isStrong(seg: Lock[], heard: Heard): boolean {
 }
 
 /**
+ * A passage before the prayer's first Fatiha is only believable from someone who joined mid-surah: 3+ ayahs, or
+ * MIN_WORDS_ONE_AYAH words. Less is the iqamah or the crowd misheard (Maghrib 26 Dec 2026: 3 words of 4:15-16 in the
+ * first 9 seconds). A recording with no Fatiha at all is left alone.
+ */
+function strayBeforeFatiha(locks: Lock[], heard: Heard): Set<Lock> {
+  const out = new Set<Lock>();
+  const first = locks.findIndex((l) => l.surah === FATIHA);
+  if (first <= 0) return out;
+  for (const seg of runsOf(locks.slice(0, first)).flatMap(segmentsOfRun)) {
+    const words = new Set(seg.flatMap((l) => [...(heard.get(l)?.words ?? [])].map((w) => `${l.ayah}:${w}`))).size;
+    if (distinctAyahs(seg) < 3 && words < MIN_WORDS_ONE_AYAH) for (const l of seg) out.add(l);
+  }
+  return out;
+}
+
+/**
  * Locks that are likely false hits (tilawa now and then locks a single ayah of another surah):
  * - a weak segment (a few words of one ayah, or two ayahs far apart) in a surah with no strong segment anywhere in the prayer;
  * - a single-ayah run sandwiched between two runs of one other surah;
@@ -311,7 +327,12 @@ export function summarize(input: Lock[], options: SummarizeOptions = {}): Summar
   const misheard = misheardBeforeFatiha(all);
   for (const l of misheardOpenings(all.filter((l) => !misheard.has(l)))) misheard.add(l);
   const locks = dedupe(all.filter((l) => !misheard.has(l)), heard);
-  const stray = strayLocks(locks, heard);
+  const early = strayBeforeFatiha(locks, heard);
+  const stray = strayLocks(
+    locks.filter((l) => !early.has(l)),
+    heard,
+  );
+  for (const l of early) stray.add(l);
   // Dropping strays can make two runs of the same surah adjacent; recomputing joins them.
   const ayahs = dedupe(locks.filter((l) => !stray.has(l)), heard);
   const segments = completeOpenings(runsOf(ayahs).flatMap(segmentsOfRun).map((s) => toSegment(s, heard)), options.levels);

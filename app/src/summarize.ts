@@ -155,15 +155,46 @@ function strayBeforeFatiha(locks: Lock[], heard: Heard): Set<Lock> {
   return out;
 }
 
+/** Surahs of at most 6 ayahs near the end of the Quran: over in seconds, so tilawa may catch only a few words. */
+export const TINY_SURAHS: ReadonlySet<number> = new Set([97, 103, 105, 106, 108, 109, 110, 111, 112, 113, 114]);
+/** ...a scrap of one counts when it starts this soon after Al-Fatiha (first locks came 1-28 s after, on all recordings) */
+export const TINY_SURAH_AFTER_FATIHA_SEC = 40;
+/** ...with at least this many different words. */
+export const MIN_WORDS_TINY_SURAH = 3;
+
+/**
+ * Scraps of a tiny surah that are believable because of where they are: the first thing heard after Al-Fatiha, with
+ * no strong passage in the rest of the rak'ah. (Jumu'ah 25 Dec 2026: 3 words of 108:3, 19 s after the Fatiha.) The
+ * false hits on tiny surahs in the saved recordings all came after another surah, or with no Fatiha before them.
+ */
+function tinySurahsAfterFatiha(locks: Lock[], heard: Heard): Set<Lock> {
+  const out = new Set<Lock>();
+  const runs = runsOf(locks);
+  runs.forEach((run, i) => {
+    const prev = runs[i - 1];
+    if (!TINY_SURAHS.has(run[0]!.surah) || prev?.[0]!.surah !== FATIHA) return;
+    if (run[0]!.timeSec - prev[prev.length - 1]!.timeSec > TINY_SURAH_AFTER_FATIHA_SEC) return;
+    const words = new Set(run.flatMap((l) => [...(heard.get(l)?.words ?? [])].map((w) => `${l.ayah}:${w}`))).size;
+    if (words < MIN_WORDS_TINY_SURAH) return;
+    for (let j = i + 1; j < runs.length && runs[j]![0]!.surah !== FATIHA; j++) {
+      if (segmentsOfRun(runs[j]!).some((s) => isStrong(s, heard))) return;
+    }
+    for (const l of run) out.add(l);
+  });
+  return out;
+}
+
 /**
  * Locks that are likely false hits (tilawa now and then locks a single ayah of another surah):
  * - a weak segment (a few words of one ayah, or two ayahs far apart) in a surah with no strong segment anywhere in the prayer;
  * - a single-ayah run sandwiched between two runs of one other surah;
  * - inside a run, a single-ayah segment that jumped away from a longer segment of the same run.
- * Al-Fatiha is only subject to the last rule: a far-field Fatiha can yield a single lock.
+ * Al-Fatiha is only subject to the last rule: a far-field Fatiha can yield a single lock. A scrap of a tiny surah right
+ * after Al-Fatiha is kept (see tinySurahsAfterFatiha).
  */
 function strayLocks(locks: Lock[], heard: Heard): Set<Lock> {
   const stray = new Set<Lock>();
+  const tiny = tinySurahsAfterFatiha(locks, heard);
   const runs = runsOf(locks).map((run) => ({ surah: run[0]!.surah, segs: segmentsOfRun(run) }));
   const strongSurahs = new Set(runs.filter((r) => r.segs.some((s) => isStrong(s, heard))).map((r) => r.surah));
 
@@ -177,7 +208,7 @@ function strayLocks(locks: Lock[], heard: Heard): Set<Lock> {
         surah === FATIHA
           ? single && runHasLonger
           : !strongSurahs.has(surah) || (single && (runHasLonger || sandwiched));
-      if (drop && !isStrong(seg, heard)) for (const l of seg) stray.add(l);
+      if (drop && !isStrong(seg, heard)) for (const l of seg) if (!tiny.has(l)) stray.add(l);
     }
   });
   return stray;

@@ -268,3 +268,22 @@ test("a scrap of a surah before the first Fatiha is a false hit; a passage joine
   assert.deepEqual(segs(summarize(at("87:17@5 87:18@9 87:19@14 1:1@60 1:7@84"))), ["87:17-19", "1:1-7"]);
   assert.deepEqual(segs(summarize([...words(2, 286, 20, 5), ...at("1:1@90 1:7@120")])), ["2:286-286", "1:1-7"]);
 });
+
+const wordAt = (surah: number, ayah: number, timeSec: number, word: number): Lock => ({ surah, ayah, timeSec, word });
+const spoken = (surah: number, ayah: number, from: number, words: number) =>
+  Array.from({ length: words }, (_, i) => wordAt(surah, ayah, from + i, i + 1));
+const fatihaAt = (t: number) => [4, 5, 6, 7].flatMap((a, i) => spoken(1, a, t + i * 4, 2));
+const surahs = (locks: Lock[]) => summarize(locks).rakahs.map((r) => r.segments.map((s) => s.surah));
+
+test("a few words of a tiny surah right after Al-Fatiha count (Jumu'ah 25 Dec 2026: 108:3, then a false 109:1)", () => {
+  const locks = [...fatihaAt(50), ...spoken(108, 3, 82, 3), ...spoken(109, 1, 112, 2), ...fatihaAt(140), ...spoken(112, 3, 180, 3), ...spoken(112, 4, 184, 4)];
+  assert.deepEqual(surahs(locks), [[1, 108], [1, 112]]);
+});
+
+test("...but not with fewer words, much later, for a longer surah, or before a passage that was followed", () => {
+  assert.deepEqual(surahs([...fatihaAt(50), ...spoken(108, 3, 82, 2)]), [[1]]);
+  assert.deepEqual(surahs([...fatihaAt(50), ...spoken(108, 3, 120, 3)]), [[1]]);
+  assert.deepEqual(surahs([...fatihaAt(50), ...spoken(88, 3, 82, 3)]), [[1]]);
+  assert.deepEqual(surahs([...fatihaAt(50), ...spoken(108, 3, 70, 3), ...[7, 8, 9].map((a, i) => wordAt(20, a, 90 + i * 5, 1))]), [[1, 20]]);
+  assert.deepEqual(surahs(spoken(110, 3, 6, 4)), []);
+});

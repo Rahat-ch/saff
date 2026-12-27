@@ -26,6 +26,17 @@ function withOrtAndroid(config) {
     }).contents;
     return config;
   });
+  // Release builds shrink and rename classes, but libonnxruntimejsi.so looks its Java class up by name.
+  config = withDangerousMod(config, [
+    "android",
+    (config) => {
+      const rules = path.join(config.modRequest.platformProjectRoot, "app/proguard-rules.pro");
+      const src = fs.readFileSync(rules, "utf8");
+      const keep = "-keep class ai.onnxruntime.** { *; }";
+      if (!src.includes(keep)) fs.writeFileSync(rules, `${src.trimEnd()}\n\n${keep}\n`);
+      return config;
+    },
+  ]);
   return withMainApplication(config, (config) => {
     config.modResults.contents = mergeContents({
       src: config.modResults.contents,

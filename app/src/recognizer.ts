@@ -8,6 +8,7 @@ import type { Recognition } from "./api";
 import { summarize } from "./summarize";
 import { Analysis, type AnalysisResult, type ByteSource } from "./analysis";
 import type { StopContext } from "./endOfRecitation";
+import { yieldToUi } from "./yieldToUi";
 
 const TIER = "lite" as const;
 const tier = MODEL_REGISTRY.tiers.find((t) => t.tier === TIER)!;
@@ -130,8 +131,6 @@ function getTilawa(): Promise<Tilawa> {
 export function warmUp() {
   if (isReady()) getTilawa().catch(() => {});
 }
-
-const yieldToUi = () => new Promise<void>((r) => setTimeout(r, 0));
 
 /** Reads a recording that may still be growing, opening it per call so the recorder's file is never held open. */
 function fileSource(uri: string): ByteSource {

@@ -17,7 +17,7 @@ import {
 import { router, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import * as Sharing from "expo-sharing";
-import { SymbolView } from "expo-symbols";
+import { Icon } from "../../../icon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   FadeIn,
@@ -76,18 +76,18 @@ export default function PrayerDetail() {
     >
       <View style={styles.topBar}>
         <Pressable onPress={goBack} hitSlop={14} style={styles.back}>
-          <SymbolView name="chevron.left" tintColor={colors.text} size={17} />
+          <Icon name="chevron.left" tintColor={colors.text} size={17} />
           <Text style={styles.backText}>Prayers</Text>
         </Pressable>
         <Pressable onPress={() => prayerMenu(prayer, { update, remove }, goBack)} hitSlop={14} accessibilityLabel="More">
-          <SymbolView name="ellipsis.circle" tintColor={colors.accent} size={22} />
+          <Icon name="ellipsis.circle" tintColor={colors.accent} size={22} />
         </Pressable>
       </View>
 
       <Animated.View entering={FadeInDown.duration(500).easing(EASE_OUT)}>
         <Pressable onPress={() => renamePrayer(prayer, { update })} style={styles.titleRow} accessibilityHint="Rename this prayer">
           <Text style={styles.title}>{prayerTitle(prayer)}</Text>
-          <SymbolView name="pencil" tintColor={colors.textSoft} size={16} style={{ marginTop: 14 }} />
+          <Icon name="pencil" tintColor={colors.textSoft} size={16} style={{ marginTop: 14 }} />
         </Pressable>
       </Animated.View>
       <Animated.Text entering={FadeInDown.delay(60).duration(500).easing(EASE_OUT)} style={styles.meta}>
@@ -104,7 +104,7 @@ export default function PrayerDetail() {
 
       {prayer.status === "error" && (
         <Animated.View entering={FadeIn} style={styles.notice}>
-          <SymbolView name="exclamationmark.circle" tintColor={colors.danger} size={22} />
+          <Icon name="exclamationmark.circle" tintColor={colors.danger} size={22} />
           <Text style={styles.noticeText}>Couldn't analyze this prayer. {prayer.error}</Text>
           <PressScale style={styles.smallButton} onPress={() => analyze(prayer)}>
             <Text style={styles.smallButtonText}>Try again</Text>
@@ -146,7 +146,7 @@ export default function PrayerDetail() {
             const delay = 180 + cardIndex++ * 90;
             return s.isFatiha ? (
               <Animated.View key={i} entering={FadeInDown.delay(delay).duration(450).easing(EASE_OUT)} style={styles.fatiha}>
-                <SymbolView name="book.pages" tintColor={colors.textSoft} size={14} />
+                <Icon name="book.pages" tintColor={colors.textSoft} size={14} />
                 <Text style={styles.fatihaText}>Al-Fatiha · {clock(s.startSec)}</Text>
               </Animated.View>
             ) : (
@@ -189,12 +189,12 @@ export default function PrayerDetail() {
       <View style={{ flexGrow: 1, minHeight: 32 }} />
       {audioFile(prayer).exists ? (
         <Pressable onPress={() => Sharing.shareAsync(audioFile(prayer).uri)} style={styles.share} hitSlop={10}>
-          <SymbolView name="square.and.arrow.up" tintColor={colors.textSoft} size={15} />
+          <Icon name="square.and.arrow.up" tintColor={colors.textSoft} size={15} />
           <Text style={styles.shareText}>Share the recording</Text>
         </Pressable>
       ) : (
         <View style={styles.share}>
-          <SymbolView name="lock.shield" tintColor={colors.textSoft} size={15} />
+          <Icon name="lock.shield" tintColor={colors.textSoft} size={15} />
           <Text style={styles.shareText}>The recording was deleted once the ayahs were found.</Text>
         </View>
       )}
@@ -299,7 +299,7 @@ function ShareReflection({
     <View style={styles.shareBox}>
       {alreadyShared ? (
         <View style={styles.sharedRow}>
-          <SymbolView
+          <Icon
             name={shared.published ? "checkmark.circle.fill" : shared.status === "pending" ? "paperplane.fill" : "tray.and.arrow.down"}
             tintColor={colors.accent}
             size={18}
@@ -314,7 +314,7 @@ function ShareReflection({
         </View>
       ) : (
         <PressScale style={[styles.shareButton, busy && { opacity: 0.6 }]} onPress={busy ? undefined : open} accessibilityRole="button">
-          {busy ? <ActivityIndicator color={colors.buttonText} /> : <SymbolView name="person.2.fill" tintColor={colors.buttonText} size={16} />}
+          {busy ? <ActivityIndicator color={colors.buttonText} /> : <Icon name="person.2.fill" tintColor={colors.buttonText} size={16} />}
           <Text style={styles.shareButtonText}>{busy ? "Sharing…" : "Share with the community"}</Text>
         </PressScale>
       )}
@@ -412,7 +412,7 @@ function ShareSheet({
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: !!chosen[i] }}
               >
-                <SymbolView
+                <Icon
                   name={chosen[i] ? "checkmark.circle.fill" : "circle"}
                   tintColor={chosen[i] ? colors.accent : colors.textSoft}
                   size={22}
@@ -429,7 +429,7 @@ function ShareSheet({
             onPress={picked.length === 0 ? undefined : () => onShare(picked)}
             accessibilityRole="button"
           >
-            <SymbolView name="paperplane.fill" tintColor={colors.buttonText} size={16} />
+            <Icon name="paperplane.fill" tintColor={colors.buttonText} size={16} />
             <Text style={styles.shareButtonText}>Share publicly</Text>
           </PressScale>
           <Text style={styles.shareHint}>
@@ -453,7 +453,7 @@ function Analyzing({ fraction, durationSec }: { fraction?: number; durationSec: 
   const f = fraction ?? 0;
   return (
     <Animated.View entering={FadeIn} exiting={FadeOut} style={styles.analyzing}>
-      <SymbolView name="waveform" tintColor={colors.accent} size={34} animationSpec={{ effect: { type: "pulse" }, repeating: true }} />
+      <Icon name="waveform" tintColor={colors.accent} size={34} animationSpec={{ effect: { type: "pulse" }, repeating: true }} />
       <Text style={styles.noticeText}>{started ? "Finding each ayah…" : "Getting ready…"}</Text>
       <View style={styles.bar}>
         <View style={[styles.barFill, { width: `${Math.round(f * 100)}%` }]} />
@@ -503,7 +503,7 @@ function SegmentCard({ segment: s, prayerId, seg }: { segment: Segment; prayerId
             {data.surah.nameArabic}
           </Animated.Text>
         )}
-        <SymbolView name={open ? "chevron.up" : "chevron.down"} tintColor={colors.textSoft} size={13} style={{ marginLeft: 10 }} />
+        <Icon name={open ? "chevron.up" : "chevron.down"} tintColor={colors.textSoft} size={13} style={{ marginLeft: 10 }} />
       </PressScale>
 
       {open && !data && !error && (
@@ -574,11 +574,11 @@ function CommunityReflections({ segment: s }: { segment: Segment }) {
         accessibilityRole="button"
         accessibilityState={{ expanded }}
       >
-        <SymbolView name="person.2" tintColor={colors.accent} size={15} />
+        <Icon name="person.2" tintColor={colors.accent} size={15} />
         <Text style={[styles.communityTitle, { flex: 1 }]}>
           {expanded ? "Others' reflections" : "See others' reflections"}
         </Text>
-        <SymbolView name={expanded ? "chevron.up" : "chevron.down"} tintColor={colors.accent} size={12} />
+        <Icon name={expanded ? "chevron.up" : "chevron.down"} tintColor={colors.accent} size={12} />
       </PressScale>
       {expanded &&
         data.reflections.map((r) => (
@@ -612,7 +612,7 @@ function CommunityReflections({ segment: s }: { segment: Segment }) {
               </Text>
               {r.likes > 0 && (
                 <View style={styles.likes}>
-                  <SymbolView name="heart" tintColor={colors.textSoft} size={12} />
+                  <Icon name="heart" tintColor={colors.textSoft} size={12} />
                   <Text style={styles.reflectionAuthor}>{r.likes}</Text>
                 </View>
               )}
@@ -795,9 +795,9 @@ function ReflectionSheet({
               {r.body ?? r.excerpt}
             </Text>
             <View style={styles.sheetStats}>
-              <SymbolView name="heart" tintColor={colors.textSoft} size={13} />
+              <Icon name="heart" tintColor={colors.textSoft} size={13} />
               <Text style={styles.sheetMeta}>{r.likes}</Text>
-              <SymbolView name="bubble.left" tintColor={colors.textSoft} size={13} style={{ marginLeft: 12 }} />
+              <Icon name="bubble.left" tintColor={colors.textSoft} size={13} style={{ marginLeft: 12 }} />
               <Text style={styles.sheetMeta}>{r.comments}</Text>
             </View>
             <Text style={styles.communityCredit}>Shared on QuranReflect by Quran Foundation</Text>

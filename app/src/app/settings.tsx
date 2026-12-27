@@ -2,7 +2,7 @@
 import { Image, Linking, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { router } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { SymbolView } from "expo-symbols";
+import { Icon } from "../icon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSetting } from "../settings";
 import { APPEARANCES, THEMES, fonts, makeStyles, useSetAppearance, useTheme, type Theme } from "../theme";
@@ -112,7 +112,7 @@ function Preview({ theme: t, selected, onPress }: { theme: Theme; selected: bool
         </View>
       </View>
       <View style={styles.labelRow}>
-        <SymbolView
+        <Icon
           name={selected ? "checkmark.circle.fill" : "circle"}
           tintColor={selected ? colors.accent : colors.textSoft}
           size={18}

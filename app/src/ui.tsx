@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { Image, Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
-import { SymbolView } from "expo-symbols";
+import { Icon } from "./icon";
 import Animated, {
   Easing,
   interpolate,
@@ -127,7 +127,7 @@ function LevelCore({ size, level }: { size: number; level: number }) {
   const anim = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
   return (
     <Animated.View style={[{ width: size, height: size, alignItems: "center", justifyContent: "center" }, anim]}>
-      <SymbolView name="waveform" tintColor={colors.accent} size={size * 0.42} />
+      <Icon name="waveform" tintColor={colors.accent} size={size * 0.42} />
     </Animated.View>
   );
 }

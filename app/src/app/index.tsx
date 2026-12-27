@@ -2,7 +2,7 @@ import { useState } from "react";
 import { FlatList, Image, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { SymbolView } from "expo-symbols";
+import { Icon } from "../icon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeIn, FadeInDown, LinearTransition } from "react-native-reanimated";
 import { usePrayers } from "../prayers";
@@ -76,7 +76,7 @@ export default function Home() {
                   accessibilityLabel="Settings"
                   accessibilityHint="Appearance, auto-stop and credits"
                 >
-                  <SymbolView name="slider.horizontal.3" tintColor={colors.text} size={20} />
+                  <Icon name="slider.horizontal.3" tintColor={colors.text} size={20} />
                 </Pressable>
               </View>
             </View>
@@ -85,7 +85,7 @@ export default function Home() {
               {ready ? (
                 <Animated.View entering={FadeIn.duration(500)} style={{ gap: 14 }}>
                   <PressScale onPress={onStart} scale={0.97} style={styles.start} accessibilityRole="button">
-                    <SymbolView name="waveform" tintColor={colors.buttonText} size={20} />
+                    <Icon name="waveform" tintColor={colors.buttonText} size={20} />
                     <Text style={styles.startText}>{recorderState.isRecording ? "Listening · return" : "Start prayer"}</Text>
                   </PressScale>
                   <Text style={styles.hint}>
@@ -140,14 +140,14 @@ export default function Home() {
                   <Text style={styles.rowTitle}>{prayerTitle(item)}</Text>
                   <Text style={[styles.rowMeta, needsAction && { color: colors.accent }]} numberOfLines={1}>
                     {item.status === "analyzing" && (
-                      <SymbolView name="waveform" tintColor={colors.accent} size={12} animationSpec={{ effect: { type: "pulse" }, repeating: true }} />
+                      <Icon name="waveform" tintColor={colors.accent} size={12} animationSpec={{ effect: { type: "pulse" }, repeating: true }} />
                     )}
                     {item.status === "analyzing" ? " " : ""}
                     {summary(item)}
                   </Text>
                 </View>
                 <Text style={styles.rowDate}>{day(new Date(item.startedAt))}</Text>
-                <SymbolView name="chevron.right" tintColor={colors.textSoft} size={13} />
+                <Icon name="chevron.right" tintColor={colors.textSoft} size={13} />
               </PressScale>
             </Animated.View>
           );
@@ -195,7 +195,7 @@ function SetupCard({ onReady }: { onReady: () => void }) {
         </View>
       ) : (
         <PressScale style={styles.start} onPress={get} scale={0.97} accessibilityRole="button">
-          <SymbolView name="arrow.down.circle" tintColor={colors.buttonText} size={18} />
+          <Icon name="arrow.down.circle" tintColor={colors.buttonText} size={18} />
           <Text style={styles.startText}>{error ? "Try again" : `Download · ${mb(SETUP_BYTES)}`}</Text>
         </PressScale>
       )}

@@ -226,3 +226,38 @@ test("a passage ending at a high ayah before another surah is kept", () => {
   const s = summarize(at("1:1@0 1:7@30 59:22@40 59:23@50 59:24@60 87:2@70 87:3@73 87:4@76"));
   assert.deepEqual(segs(s), ["1:1-7 59:22-24 87:2-4"]);
 });
+
+// ---- One long ayah as the whole recitation, and a new Fatiha with no surah between ----
+
+/** `n` words of one ayah, one a second from `t`. */
+const words = (surah: number, ayah: number, n: number, t: number): Lock[] =>
+  Array.from({ length: n }, (_, i) => ({ surah, ayah, word: i + 1, timeSec: t + i }));
+
+const maghrib = JSON.parse(readFileSync(new URL("./fixtures/maghrib-2026-12-26.json", import.meta.url), "utf8")) as Record<
+  "iphone" | "android",
+  { locks: Lock[]; levels: number[] }
+>;
+
+test("one long ayah recited on its own is kept (Maghrib 26 Dec: 2:286)", () => {
+  const android = summarize(maghrib.android.locks, { levels: maghrib.android.levels });
+  assert.deepEqual(segs(android), ["1:1-7 2:286-286", "1:1-7 107:1-7"]);
+  const ayah = android.rakahs[0]!.segments[1]!;
+  // Ends at its last word, not at tilawa's re-lock of that word during the sujood.
+  assert.ok(ayah.endSec > 160 && ayah.endSec < 170, `ended at ${ayah.endSec}`);
+  const iphone = segs(summarize(maghrib.iphone.locks, { levels: maghrib.iphone.levels }));
+  assert.deepEqual(iphone.slice(-2).map((r) => r.replace(/^4:15-16 /, "")), ["1:1-7 2:286-286", "1:1-7 107:1-7"]);
+});
+
+test("a few words of one ayah are still a false hit, however often re-locked", () => {
+  const few = words(47, 16, 4, 60);
+  const s = summarize([...at("1:1@0 1:7@30"), ...few, ...few.map((l) => ({ ...l, timeSec: l.timeSec + 20 }))]);
+  assert.deepEqual(segs(s), ["1:1-7"]);
+});
+
+test("a second Fatiha with no surah recognized between starts a new rak'ah", () => {
+  assert.deepEqual(segs(summarize(at("1:3@70 1:5@75 1:7@84 1:5@230 1:6@235 1:7@240 107:2@263 107:3@268"))), ["1:1-7", "1:1-7 107:2-3"]);
+});
+
+test("stepping back inside one Fatiha doesn't", () => {
+  assert.deepEqual(segs(summarize(at("1:3@70 1:7@84 1:5@104 1:6@108 1:7@112"))), ["1:1-7"]);
+});

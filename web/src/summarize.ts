@@ -5,6 +5,8 @@ export interface Lock {
   surah: number;
   ayah: number;
   timeSec: number;
+  /** The word tilawa locked onto (1-based in the ayah), when known. */
+  word?: number;
 }
 
 export interface Segment {
@@ -43,12 +45,29 @@ export const FATIHA_AYAHS = 7;
 /** Up to this many missing ayahs between two locks are filled in when the imam moved forward. */
 export const MAX_GAP = 8;
 
-/** Drops consecutive locks on the same ayah, keeping the first (earliest) one. */
-export function dedupe(locks: Lock[]): Lock[] {
+/** Which words of its ayah a deduped lock stands for, and when the last new one was heard. */
+type Heard = Map<Lock, { words: Set<number>; lastSec: number }>;
+
+function heardWords(locks: Lock[]): Heard {
+  return new Map(locks.map((l) => [l, { words: new Set(l.word === undefined ? [] : [l.word]), lastSec: l.timeSec }]));
+}
+
+/** Drops consecutive locks on the same ayah, keeping the first (earliest) one, which takes over the words heard. */
+export function dedupe(locks: Lock[], heard?: Heard): Lock[] {
   const out: Lock[] = [];
   for (const l of locks) {
     const last = out[out.length - 1];
-    if (!last || last.surah !== l.surah || last.ayah !== l.ayah) out.push(l);
+    if (!last || last.surah !== l.surah || last.ayah !== l.ayah) {
+      out.push(l);
+      continue;
+    }
+    const into = heard?.get(last);
+    const from = heard?.get(l);
+    if (!into || !from) continue;
+    const before = into.words.size;
+    for (const w of from.words) into.words.add(w);
+    // tilawa re-emits the last word long after the imam stops; only a new word moves the end.
+    if (into.words.size > before) into.lastSec = from.lastSec;
   }
   return out;
 }
@@ -65,8 +84,15 @@ function runsOf(locks: Lock[]): Lock[][] {
 }
 
 /**
+ * Stepping back inside Al-Fatiha after this many seconds is the next rak'ah's Fatiha (the surah between wasn't
+ * recognized). Repeats and re-locks inside one Fatiha step back within ~20 s; the next rak'ah's Fatiha came 70 s or
+ * more later on every saved recording (surah, ruku and two sujood lie between).
+ */
+export const NEW_FATIHA_GAP_SEC = 40;
+
+/**
  * Splits one run into segments. An ayah inside the current segment is a repeat; a forward step of at most
- * MAX_GAP missing ayahs extends it; anything else (a step back, or a big jump) starts a new segment.
+ * MAX_GAP missing ayahs extends it; anything else (a step back, a big jump, or a new Fatiha) starts a new segment.
  */
 function segmentsOfRun(run: Lock[]): Lock[][] {
   const segs: Lock[][] = [];
@@ -74,7 +100,13 @@ function segmentsOfRun(run: Lock[]): Lock[][] {
   let to = 0;
   for (const l of run) {
     const seg = segs[segs.length - 1];
-    if (seg && l.ayah >= from && l.ayah <= to) seg.push(l);
+    const last = seg?.[seg.length - 1];
+    const newFatiha =
+      last !== undefined && l.surah === FATIHA && l.ayah < last.ayah && l.timeSec - last.timeSec >= NEW_FATIHA_GAP_SEC;
+    if (newFatiha) {
+      segs.push([l]);
+      from = to = l.ayah;
+    } else if (seg && l.ayah >= from && l.ayah <= to) seg.push(l);
     else if (seg && l.ayah > to && l.ayah - to - 1 <= MAX_GAP) {
       seg.push(l);
       to = l.ayah;
@@ -91,23 +123,33 @@ const distinctAyahs = (locks: Lock[]) => new Set(locks.map((l) => l.ayah)).size;
 /** Two locked ayahs further apart than this don't make a believable two-ayah passage on their own. */
 export const MAX_TWO_AYAH_SPAN_SEC = 60;
 
-/** Enough evidence on its own that the imam recited this passage: 3+ ayahs, or 2 ayahs in quick succession. */
-function isStrong(seg: Lock[]): boolean {
+/**
+ * This many different words of one ayah make a believable passage on their own: an imam may recite a single long ayah
+ * (Maghrib 26 Dec 2026: 2:286, 43 words heard). False hits on the saved recordings had at most 4.
+ */
+export const MIN_WORDS_ONE_AYAH = 10;
+
+/**
+ * Enough evidence on its own that the imam recited this passage: 3+ ayahs, 2 ayahs in quick succession, or one ayah
+ * followed word by word.
+ */
+function isStrong(seg: Lock[], heard: Heard): boolean {
   const n = distinctAyahs(seg);
+  if (n === 1) return new Set(seg.flatMap((l) => [...(heard.get(l)?.words ?? [])])).size >= MIN_WORDS_ONE_AYAH;
   return n >= 3 || (n === 2 && seg[seg.length - 1]!.timeSec - seg[0]!.timeSec <= MAX_TWO_AYAH_SPAN_SEC);
 }
 
 /**
  * Locks that are likely false hits (tilawa now and then locks a single ayah of another surah):
- * - a weak segment (one ayah, or two ayahs far apart) in a surah with no strong segment anywhere in the prayer;
+ * - a weak segment (a few words of one ayah, or two ayahs far apart) in a surah with no strong segment anywhere in the prayer;
  * - a single-ayah run sandwiched between two runs of one other surah;
  * - inside a run, a single-ayah segment that jumped away from a longer segment of the same run.
  * Al-Fatiha is only subject to the last rule: a far-field Fatiha can yield a single lock.
  */
-function strayLocks(locks: Lock[]): Set<Lock> {
+function strayLocks(locks: Lock[], heard: Heard): Set<Lock> {
   const stray = new Set<Lock>();
   const runs = runsOf(locks).map((run) => ({ surah: run[0]!.surah, segs: segmentsOfRun(run) }));
-  const strongSurahs = new Set(runs.filter((r) => r.segs.some(isStrong)).map((r) => r.surah));
+  const strongSurahs = new Set(runs.filter((r) => r.segs.some((s) => isStrong(s, heard))).map((r) => r.surah));
 
   runs.forEach(({ surah, segs }, i) => {
     const runHasLonger = segs.some((s) => distinctAyahs(s) > 1);
@@ -119,21 +161,24 @@ function strayLocks(locks: Lock[]): Set<Lock> {
         surah === FATIHA
           ? single && runHasLonger
           : !strongSurahs.has(surah) || (single && (runHasLonger || sandwiched));
-      if (drop && !isStrong(seg)) for (const l of seg) stray.add(l);
+      if (drop && !isStrong(seg, heard)) for (const l of seg) stray.add(l);
     }
   });
   return stray;
 }
 
-function toSegment(locks: Lock[]): Segment {
+function toSegment(locks: Lock[], heard: Heard): Segment {
   const ayahs = locks.map((l) => l.ayah);
   const surah = locks[0]!.surah;
+  const last = locks[locks.length - 1]!;
+  // A one-ayah passage has no later ayah to show where it ended, so it ends at its last new word.
+  const oneAyah = surah !== FATIHA && distinctAyahs(locks) === 1;
   return {
     surah,
     fromAyah: Math.min(...ayahs),
     toAyah: Math.max(...ayahs),
     startSec: locks[0]!.timeSec,
-    endSec: locks[locks.length - 1]!.timeSec,
+    endSec: oneAyah ? (heard.get(last)?.lastSec ?? last.timeSec) : last.timeSec,
     isFatiha: surah === FATIHA,
   };
 }
@@ -261,14 +306,15 @@ function completeOpenings(segments: Segment[], levels: number[] | undefined): Se
 
 /** Locks in time order (as tilawa emitted them) to the prayer summary. */
 export function summarize(input: Lock[], options: SummarizeOptions = {}): Summary {
-  const all = dedupe(input);
+  const heard = heardWords(input);
+  const all = dedupe(input, heard);
   const misheard = misheardBeforeFatiha(all);
   for (const l of misheardOpenings(all.filter((l) => !misheard.has(l)))) misheard.add(l);
-  const locks = dedupe(all.filter((l) => !misheard.has(l)));
-  const stray = strayLocks(locks);
+  const locks = dedupe(all.filter((l) => !misheard.has(l)), heard);
+  const stray = strayLocks(locks, heard);
   // Dropping strays can make two runs of the same surah adjacent; recomputing joins them.
-  const ayahs = dedupe(locks.filter((l) => !stray.has(l)));
-  const segments = completeOpenings(runsOf(ayahs).flatMap(segmentsOfRun).map(toSegment), options.levels);
+  const ayahs = dedupe(locks.filter((l) => !stray.has(l)), heard);
+  const segments = completeOpenings(runsOf(ayahs).flatMap(segmentsOfRun).map((s) => toSegment(s, heard)), options.levels);
   const dropped = all.filter((l) => misheard.has(l) || stray.has(l));
   return { rakahs: groupRakahs(segments), ayahs, dropped };
 }

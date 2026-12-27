@@ -3,19 +3,23 @@
 // test/endOfRecitation.test.ts. Research and measurements: docs/research/silent-rakahs-stop-early-2026-12-11.md.
 //
 // Every rule fails toward listening: when in doubt, return null and keep going.
-import { FATIHA, MAX_TWO_AYAH_SPAN_SEC, summarize, type Lock, type SummarizeOptions } from "./summarize.ts";
+import { FATIHA, MAX_TWO_AYAH_SPAN_SEC, MIN_WORDS_ONE_AYAH, summarize, type Lock, type SummarizeOptions } from "./summarize.ts";
 import { prayerName } from "./surahs.ts";
 
 /** Seconds without a new word before the recitation counts as over. Tune on recordings; never below ~2x the longest
  * gap inside the recitation (47 s on the ICF recordings, at a rak'ah transition). */
 export const STOP_AFTER_SILENT_SEC = 90;
+/**
+ * ...and when the last rak'ah's surah wasn't recognized: the imam may still be reciting it, so wait much longer.
+ */
+export const STOP_AFTER_SILENT_NO_SURAH_SEC = 180;
+/** This many different ayahs of Al-Fatiha are a clear Fatiha: it is only audible in the rak'ahs recited aloud. */
+export const MIN_CLEAR_FATIHA_AYAHS = 3;
 /** Recited (aloud) rak'ahs in Fajr, Maghrib, Isha and Jumu'ah. */
 export const MIN_RECITED_RAKAHS = 2;
 
 /** A lock with the word tilawa locked onto, so a re-lock of the same word can be told from a new word. */
-export interface WordLock extends Lock {
-  word?: number;
-}
+export type WordLock = Lock;
 
 export interface StopContext {
   /** The name the user gave the prayer, if any. */
@@ -55,35 +59,50 @@ export function lastNewWordSec(locks: WordLock[]): number | null {
 }
 
 /**
- * Rak'ahs that were recited aloud and recognized: a Fatiha segment plus a strong passage of another surah
- * (3+ ayahs, or 2 ayahs within MAX_TWO_AYAH_SPAN_SEC), by summarize's rules.
+ * Rak'ahs that were recited aloud: a Fatiha segment plus either a strong passage of another surah (3+ ayahs, 2 ayahs
+ * within MAX_TWO_AYAH_SPAN_SEC, or MIN_WORDS_ONE_AYAH words of one ayah) or, when the surah wasn't recognized, a
+ * clear Fatiha on its own. In order, each with whether its surah was recognized.
  */
-export function recitedRakahs(locks: Lock[], options: SummarizeOptions = {}): number {
+function recited(locks: WordLock[], options: SummarizeOptions): { surah: boolean }[] {
   const { rakahs, ayahs } = summarize(locks, options);
-  return rakahs.filter((r) => {
-    if (!r.segments.some((s) => s.isFatiha)) return false;
-    return r.segments.some((s) => {
+  const within = <T extends Lock>(ls: T[], s: { surah: number; startSec: number; endSec: number }) =>
+    ls.filter((l) => l.surah === s.surah && l.timeSec >= s.startSec && l.timeSec <= s.endSec);
+  const count = (ls: Lock[]) => new Set(ls.map((l) => l.ayah)).size;
+  return rakahs.flatMap((r) => {
+    const fatiha = r.segments.find((s) => s.isFatiha);
+    if (!fatiha) return [];
+    const surah = r.segments.some((s) => {
       if (s.surah === FATIHA) return false;
-      const seen = ayahs.filter((l) => l.surah === s.surah && l.timeSec >= s.startSec && l.timeSec <= s.endSec);
-      const n = new Set(seen.map((l) => l.ayah)).size;
+      const seen = within(ayahs, s);
+      const n = count(seen);
+      if (n === 1) return new Set(within(locks, s).map((l) => l.word)).size >= MIN_WORDS_ONE_AYAH;
       return n >= 3 || (n === 2 && seen[seen.length - 1]!.timeSec - seen[0]!.timeSec <= MAX_TWO_AYAH_SPAN_SEC);
     });
-  }).length;
+    return surah || count(within(ayahs, fatiha)) >= MIN_CLEAR_FATIHA_AYAHS ? [{ surah }] : [];
+  });
+}
+
+/** How many rak'ahs were recited aloud (see `recited`). */
+export function recitedRakahs(locks: WordLock[], options: SummarizeOptions = {}): number {
+  return recited(locks, options).length;
 }
 
 /**
  * The time (s) at which nothing more will be recited, or null if that can't be known yet. Non-null only when the
  * prayer isn't excluded, at least MIN_RECITED_RAKAHS were recited, and STOP_AFTER_SILENT_SEC have passed (by
- * `nowSec`, seconds of audio heard) since the last new word.
+ * `nowSec`, seconds of audio heard) since the last new word; STOP_AFTER_SILENT_NO_SURAH_SEC when the last of those
+ * rak'ahs has only its Fatiha recognized.
  */
 export function recitationOverAt(locks: WordLock[], nowSec: number, ctx: StopContext): number | null {
   if (isExcluded(ctx)) return null;
   const last = lastNewWordSec(locks);
   if (last === null) return null;
-  const at = last + STOP_AFTER_SILENT_SEC;
-  if (nowSec < at) return null;
+  if (nowSec < last + STOP_AFTER_SILENT_SEC) return null;
   // Only now run the summary (the costlier check), at most once per call.
-  return recitedRakahs(locks) >= MIN_RECITED_RAKAHS ? at : null;
+  const rakahs = recited(locks, {});
+  if (rakahs.length < MIN_RECITED_RAKAHS) return null;
+  const at = last + (rakahs[rakahs.length - 1]!.surah ? STOP_AFTER_SILENT_SEC : STOP_AFTER_SILENT_NO_SURAH_SEC);
+  return nowSec >= at ? at : null;
 }
 
 // First day of Ramadan (Umm al-Qura calendar, from Intl's islamic-umalqura) and its length in days. A table rather

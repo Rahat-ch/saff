@@ -79,6 +79,13 @@ export default function Settings() {
         </Text>
         . Reference text from Tanzil.
       </Text>
+      <Text
+        style={[styles.credits, styles.link]}
+        onPress={() => Linking.openURL("https://trysaff.com/privacy")}
+        accessibilityRole="link"
+      >
+        Privacy policy
+      </Text>
     </ScrollView>
   );
 }

@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
   useWindowDimensions,
+  Platform,
   type HostInstance,
   type ScrollViewInstance,
 } from "react-native";
@@ -264,6 +265,8 @@ function ShareReflection({
     chosenRef.current = chosen;
     setBusy(true);
     setPicking(false);
+    // Android never says that the sheet has closed (onDismiss is iOS only), and doesn't need the wait.
+    if (Platform.OS !== "ios") onSheetClosed();
   }
 
   function onSheetClosed() {

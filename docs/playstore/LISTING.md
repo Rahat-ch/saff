@@ -2,7 +2,7 @@
 
 Package `com.rahatcodes.saff`, free, personal developer account (Rahat Chowdhury). Artwork here: `icon-512.png`, `feature-graphic.png`.
 
-**Category:** Books & Reference. **Website:** https://trysaff.com/ **Privacy policy:** https://trysaff.com/privacy
+**Category:** Books & Reference. **Website:** https://trysaff.com/ **Privacy policy:** https://github.com/Rahat-ch/saff/blob/android/docs/privacy-android.md (until PR #12 is merged, then https://trysaff.com/privacy)
 
 **Short description (≤80)**
 

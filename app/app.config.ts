@@ -5,9 +5,25 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 
 export const IS_DEV_VARIANT = process.env.APP_VARIANT === "dev";
 
+// Added by Expo's template and libraries. Saff never draws over other apps, only writes to its own folder, and reads
+// the Quran ID tokens without asking for a fingerprint. (The dev build keeps them: the dev menu may use the overlay.)
+const UNUSED_ANDROID_PERMISSIONS = [
+  "android.permission.SYSTEM_ALERT_WINDOW",
+  "android.permission.READ_EXTERNAL_STORAGE",
+  "android.permission.WRITE_EXTERNAL_STORAGE",
+  "android.permission.USE_BIOMETRIC",
+  "android.permission.USE_FINGERPRINT",
+];
+
 export default ({ config }: ConfigContext): ExpoConfig => {
   const base = config as ExpoConfig;
-  if (!IS_DEV_VARIANT) return { ...base, extra: { ...base.extra, keepRecordings: false } };
+  if (!IS_DEV_VARIANT) {
+    return {
+      ...base,
+      android: { ...base.android, blockedPermissions: UNUSED_ANDROID_PERMISSIONS },
+      extra: { ...base.extra, keepRecordings: false },
+    };
+  }
   return {
     ...base,
     name: "Saff Dev",

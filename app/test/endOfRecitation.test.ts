@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
+  STOP_AFTER_SILENT_NO_SURAH_SEC,
   STOP_AFTER_SILENT_SEC as T,
   isExcluded,
   isRamadanNight,
@@ -126,17 +128,36 @@ test("a 40 s sajdah inside rak'ah 2 doesn't stop", () => {
   assert.ok(stop && stop.at > last, `stopped at ${stop?.at}, last word at ${last}`);
 });
 
-test("a weak second passage doesn't make a recited rak'ah", () => {
+test("a clear Fatiha counts as a recited rak'ah when its surah wasn't recognized (Jumu'ah 25 Dec, rak'ah 1)", () => {
+  const locks = prayer([[1, 1, 7], [1, 1, 7], [112, 1, 4]], 80);
+  const last = locks[locks.length - 1]!.timeSec;
+  assert.equal(recitedRakahs(locks), 2);
+  assert.equal(firstStop(locks, last + 300)?.at, last + T);
+});
+
+test("with no surah recognized in the last rak'ah, it waits longer: the imam may still be reciting", () => {
   // Rak'ah 2 has a Fatiha and a single stray ayah of another surah.
-  const locks = prayer([
-    [1, 1, 7],
-    [87, 1, 19],
-    [1, 1, 7],
-    [112, 3, 3],
-  ]);
+  const locks = prayer([[1, 1, 7], [87, 1, 19], [1, 1, 7], [112, 3, 3]]);
+  const last = locks[locks.length - 1]!.timeSec;
+  assert.equal(recitedRakahs(locks), 2);
+  assert.equal(recitationOverAt(locks, last + T, ISHA), null);
+  assert.equal(firstStop(locks, last + 400)?.at, last + STOP_AFTER_SILENT_NO_SURAH_SEC);
+});
+
+test("a scrap of Al-Fatiha doesn't make a recited rak'ah", () => {
+  const locks = prayer([[1, 1, 7], [87, 1, 19], [1, 6, 7]], 80);
   assert.equal(recitedRakahs(locks), 1);
   assert.equal(firstStop(locks, 900), null);
 });
+
+const maghrib = JSON.parse(readFileSync(new URL("./fixtures/maghrib-2026-12-26.json", import.meta.url), "utf8"));
+for (const phone of ["iphone", "android"] as const) {
+  test(`Maghrib 26 Dec stops 90 s after Al-Ma'un, not after 2:286 (${phone})`, () => {
+    const { locks, durationSec } = maghrib[phone] as { locks: WordLock[]; durationSec: number };
+    const stop = firstStop(locks, durationSec);
+    assert.ok(stop && stop.at > 375 && stop.at < 385, `stopped at ${stop?.at}`);
+  });
+}
 
 test("Tarawih, Qiyam, Eid and Ramadan nights never stop", () => {
   const locks = prayer(TWO_RAKAHS);

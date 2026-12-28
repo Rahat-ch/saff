@@ -7,7 +7,9 @@ import { createTilawa, type NativeModelStorage, type Tilawa } from "@tilawa/core
 import type { Recognition } from "./api";
 import { summarize } from "./summarize";
 import { Analysis, type AnalysisResult, type ByteSource } from "./analysis";
+import { retryGaps } from "./retryGaps";
 import type { StopContext } from "./endOfRecitation";
+import { yieldToUi } from "./yieldToUi";
 
 const TIER = "lite" as const;
 const tier = MODEL_REGISTRY.tiers.find((t) => t.tier === TIER)!;
@@ -131,8 +133,6 @@ export function warmUp() {
   if (isReady()) getTilawa().catch(() => {});
 }
 
-const yieldToUi = () => new Promise<void>((r) => setTimeout(r, 0));
-
 /** Reads a recording that may still be growing, opening it per call so the recorder's file is never held open. */
 function fileSource(uri: string): ByteSource {
   return {
@@ -171,6 +171,27 @@ function toRecognition(tilawa: Tilawa, r: AnalysisResult, t0: number): Recogniti
   };
 }
 
+/** A second look at rak'ahs whose surah wasn't recognized. Never throws: on failure the first pass stands. */
+async function secondLook(tilawa: Tilawa, r: AnalysisResult, uri: string, onChunk: () => Promise<void>): Promise<AnalysisResult> {
+  const t0 = Date.now();
+  let seconds = 0;
+  try {
+    const out = await retryGaps(r, () => tilawa.startFreeRecitation(), fileSource(uri), {
+      onChunk() {
+        seconds++;
+        return onChunk();
+      },
+    });
+    if (seconds > 0) {
+      console.info(`[saff] second look: ${seconds} s replayed in ${((Date.now() - t0) / 1000).toFixed(1)} s, ${out === r ? "nothing found" : "found a surah"}`);
+    }
+    return out;
+  } catch (e) {
+    console.warn(`[saff] second look failed: ${(e as Error)?.message ?? e}`);
+    return r;
+  }
+}
+
 let queue: Promise<unknown> = Promise.resolve();
 /** Batch jobs queued or running. */
 let pending = 0;
@@ -207,7 +228,12 @@ export function recognizeFile(
         `[saff] ${r.durationSec} s of audio recognized on device in ${((Date.now() - t0) / 1000).toFixed(1)} s, ` +
           `${r.locks.length} locks` + (r.stoppedAtSec !== undefined ? `, recitation over: stopped at ${r.stoppedAtSec} s` : ""),
       );
-      return toRecognition(tilawa, r, t0);
+      const looked = await secondLook(tilawa, r, uri, async () => {
+        if (Date.now() - lastYield <= 120) return;
+        await yieldToUi();
+        lastYield = Date.now();
+      });
+      return toRecognition(tilawa, looked, t0);
     } finally {
       analysis.dispose();
     }
@@ -342,7 +368,7 @@ export function startLiveAnalysis(uri: string, stop: StopContext | null): LiveAn
           `${maxBehind.toFixed(1)} s behind), ${a.secondsFed - before} s after; results ${((Date.now() - t0) / 1000).toFixed(1)} s after the stop, ` +
           `${r.locks.length} locks` + (r.stoppedAtSec !== undefined ? `, recitation over at ${r.stoppedAtSec} s` : ""),
       );
-      return toRecognition(tilawa, r, t0);
+      return toRecognition(tilawa, await secondLook(tilawa, r, finalUri, tick), t0);
     } catch (e) {
       fail(e);
       throw e;

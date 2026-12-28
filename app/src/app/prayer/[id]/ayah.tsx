@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { SymbolView } from "expo-symbols";
+import { Icon, type IconName } from "../../../icon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { passage, type Passage } from "../../../api";
@@ -78,7 +78,7 @@ export default function AyahReader() {
           accessibilityRole="button"
           accessibilityLabel={`Back to ${title}`}
         >
-          <SymbolView name="chevron.left" tintColor={colors.text} size={17} />
+          <Icon name="chevron.left" tintColor={colors.text} size={17} />
           <Text style={styles.backText}>{title}</Text>
         </Pressable>
       </View>
@@ -126,7 +126,7 @@ export default function AyahReader() {
       <View style={styles.reflect}>
         <View style={styles.reflectHead}>
           <Text style={styles.reflectTitle}>Prayer reflection</Text>
-          <SymbolView name="pencil" tintColor={colors.accent} size={17} />
+          <Icon name="pencil" tintColor={colors.accent} size={17} />
         </View>
         <TextInput
           style={styles.input}
@@ -146,7 +146,7 @@ export default function AyahReader() {
   );
 }
 
-function NavButton({ icon, label, disabled, onPress }: { icon: string; label: string; disabled: boolean; onPress: () => void }) {
+function NavButton({ icon, label, disabled, onPress }: { icon: IconName; label: string; disabled: boolean; onPress: () => void }) {
   const { colors } = useTheme();
   const styles = useStyles();
   return (
@@ -159,7 +159,7 @@ function NavButton({ icon, label, disabled, onPress }: { icon: string; label: st
       accessibilityState={{ disabled }}
       hitSlop={6}
     >
-      <SymbolView name={icon as any} tintColor={colors.text} size={16} />
+      <Icon name={icon} tintColor={colors.text} size={16} />
     </PressScale>
   );
 }

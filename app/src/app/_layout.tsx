@@ -6,6 +6,7 @@ import * as Updates from "expo-updates";
 import { useFonts } from "expo-font";
 import { Amiri_400Regular, Amiri_700Bold } from "@expo-google-fonts/amiri";
 import { PrayersProvider } from "../prayers";
+import { SheetHost } from "../sheet";
 import { ThemeProvider, useTheme } from "../theme";
 
 // Deep links (saff://pray from the widget) still get the home screen underneath, so back and swipe go home.
@@ -73,6 +74,7 @@ function Screens() {
         <Stack.Screen name="settings" options={{ presentation: "formSheet", sheetGrabberVisible: true, sheetAllowedDetents: [0.9] }} />
         <Stack.Screen name="pray" options={{ animation: "none" }} />
       </Stack>
+      <SheetHost />
     </>
   );
 }

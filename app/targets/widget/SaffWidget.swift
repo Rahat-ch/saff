@@ -1,8 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-let prayURL = URL(string: "saff://pray")!
-
 struct SaffEntry: TimelineEntry {
   let date: Date
 }

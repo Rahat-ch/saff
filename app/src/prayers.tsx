@@ -2,57 +2,26 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { MAX_LISTEN_MIN } from "./surahs";
 import { Alert } from "react-native";
 import * as Haptics from "expo-haptics";
-import {
-  AudioQuality,
-  IOSOutputFormat,
-  RecordingPresets,
-  type RecordingOptions,
-  requestRecordingPermissionsAsync,
-  setAudioModeAsync,
-  useAudioRecorder,
-  useAudioRecorderState,
-  type AudioRecorder,
-  type RecorderState,
-} from "expo-audio";
+import { requestRecordingPermissionsAsync } from "expo-audio";
+import { usePrayerRecorder } from "./recorder";
+import type { ListeningState, PrayerRecorder } from "./recorderTypes";
 import { recognizeFile, prepare, isReady, startLiveAnalysis, warmUp, type LiveAnalysis } from "./recognizer";
 import { stopContext } from "./endOfRecitation";
 import type { Recognition } from "./api";
 import { getSettings } from "./settings";
+import { KEEP_RECORDINGS } from "./variant";
 import { audioFile, beginRecording, deletePrayer, finishRecording, listPrayers, recoverInterrupted, savePrayer, type Prayer } from "./store";
 
-/** How often live analysis reads what the recorder has written. */
-const LIVE_POLL_MS = 5000;
 /** Stop the mic by itself only if live analysis was keeping up this closely when the recitation ended. */
 const MAX_BEHIND_FOR_AUTO_STOP_SEC = 10;
 
 /** Ends analysis after the recited rak'ahs, unless the user turned that off. */
 const stopFor = (startedAt: Date, name?: string) => (getSettings().autoStop ? stopContext(startedAt, name) : null);
 
-// 16 kHz mono 16-bit WAV: what the recognizer wants, and still readable if the app is closed mid-recording
-// (AAC/m4a files are unreadable until the recorder finalizes them). About 1.9 MB per minute.
-const RECORDING: RecordingOptions = {
-  ...RecordingPresets.HIGH_QUALITY,
-  extension: ".wav",
-  sampleRate: 16000,
-  numberOfChannels: 1,
-  bitRate: 256000,
-  isMeteringEnabled: true,
-  directory: "document",
-  ios: {
-    extension: ".wav",
-    outputFormat: IOSOutputFormat.LINEARPCM,
-    audioQuality: AudioQuality.MAX,
-    sampleRate: 16000,
-    linearPCMBitDepth: 16,
-    linearPCMIsBigEndian: false,
-    linearPCMIsFloat: false,
-  },
-};
-
 type Ctx = {
   prayers: Prayer[];
-  recorder: AudioRecorder;
-  recorderState: RecorderState;
+  recorder: PrayerRecorder;
+  recorderState: ListeningState;
   startedAt: Date | null;
   start: () => Promise<boolean>;
   stop: (opts?: { auto?: boolean }) => Promise<Prayer | null>;
@@ -75,8 +44,7 @@ export function usePrayers() {
 }
 
 export function PrayersProvider({ children }: { children: ReactNode }) {
-  const recorder = useAudioRecorder(RECORDING);
-  const recorderState = useAudioRecorderState(recorder, 100);
+  const { recorder, state: recorderState } = usePrayerRecorder();
   const [prayers, setPrayers] = useState<Prayer[]>(() => listPrayers());
   const [startedAt, setStartedAt] = useState<Date | null>(null);
   const [progress, setProgress] = useState<Record<string, number>>({});
@@ -86,7 +54,7 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
   const current = useRef<Prayer | null>(null);
   // Live analysis of the prayer being recorded (null when it couldn't start: it is then analyzed after the prayer).
   const live = useRef<LiveAnalysis | null>(null);
-  const livePoll = useRef<ReturnType<typeof setInterval> | null>(null);
+  const livePoll = useRef<(() => void) | null>(null);
 
   // A prayer still marked "recording" at launch was cut off when iOS closed the app. Recover and analyze it.
   useEffect(() => {
@@ -114,9 +82,10 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
     setPrayers((list) => list.filter((x) => x.id !== p.id));
   }
 
-  /** Saves the result, then deletes the audio: once the ayahs are identified it isn't needed. */
+  /** Saves the result, then deletes the audio: once the ayahs are identified it isn't needed (Saff Dev keeps it). */
   async function succeed(analyzing: Prayer, result: Recognition) {
     await update({ ...analyzing, status: "done", result });
+    if (KEEP_RECORDINGS) return void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     try {
       const audio = audioFile(analyzing);
       if (audio.exists) audio.delete();
@@ -184,7 +153,7 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
   }
 
   function stopLivePolling() {
-    if (livePoll.current) clearInterval(livePoll.current);
+    livePoll.current?.();
     livePoll.current = null;
   }
 
@@ -198,15 +167,7 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
         Alert.alert("Microphone needed", "Saff needs the microphone to hear the recitation.");
         return false;
       }
-      await setAudioModeAsync({
-        allowsRecording: true,
-        playsInSilentMode: true, // iOS refuses recording unless this is on
-        allowsBackgroundRecording: true,
-        shouldPlayInBackground: true,
-        interruptionMode: "doNotMix",
-      });
-      await recorder.prepareToRecordAsync();
-      recorder.record();
+      await recorder.start();
       const now = new Date();
       setStartedAt(now);
       if (recorder.uri) {
@@ -216,7 +177,7 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
         live.current?.cancel();
         live.current = startLiveAnalysis(recorder.uri, stopFor(now));
         stopLivePolling();
-        if (live.current) livePoll.current = setInterval(pollLive, LIVE_POLL_MS);
+        if (live.current) livePoll.current = recorder.onTick(pollLive);
       }
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       warmUp(); // load the model while the prayer goes on, so results come sooner after the salam
@@ -234,6 +195,11 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
     if (recorderState.isRecording && recorderState.durationMillis > (MAX_LISTEN_MIN * 60 + 3) * 1000) stop();
   }, [recorderState.durationMillis]);
 
+  // The recording ended without a tap (Android: the microphone was lost, or Saff was swiped away): analyze what was heard.
+  useEffect(() => {
+    if (recorderState.ended) stop();
+  }, [recorderState.ended]);
+
   /** Stops listening and analyzes. `auto`: Saff stopped by itself, while the user is still praying (no haptic). */
   async function stop({ auto = false }: { auto?: boolean } = {}) {
     if (busy.current || !recorder.isRecording) return null;
@@ -242,7 +208,6 @@ export function PrayersProvider({ children }: { children: ReactNode }) {
       const durationSec = recorder.currentTime;
       stopLivePolling();
       await recorder.stop();
-      await setAudioModeAsync({ allowsRecording: false, allowsBackgroundRecording: false });
       if (!auto) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const started = current.current;
       current.current = null;

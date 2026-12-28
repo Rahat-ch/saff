@@ -55,6 +55,12 @@
     "scheme": "saff",
     "runtimeVersion": {
       "policy": "fingerprint"
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "09a3ac80-6821-4582-850f-13014f441ec4"
+      }
+    },
+    "owner": "bentoanime"
   }
 }

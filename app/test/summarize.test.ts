@@ -226,3 +226,64 @@ test("a passage ending at a high ayah before another surah is kept", () => {
   const s = summarize(at("1:1@0 1:7@30 59:22@40 59:23@50 59:24@60 87:2@70 87:3@73 87:4@76"));
   assert.deepEqual(segs(s), ["1:1-7 59:22-24 87:2-4"]);
 });
+
+// ---- One long ayah as the whole recitation, and a new Fatiha with no surah between ----
+
+/** `n` words of one ayah, one a second from `t`. */
+const words = (surah: number, ayah: number, n: number, t: number): Lock[] =>
+  Array.from({ length: n }, (_, i) => ({ surah, ayah, word: i + 1, timeSec: t + i }));
+
+const maghrib = JSON.parse(readFileSync(new URL("./fixtures/maghrib-2026-12-26.json", import.meta.url), "utf8")) as Record<
+  "iphone" | "android",
+  { locks: Lock[]; levels: number[] }
+>;
+
+test("one long ayah recited on its own is kept (Maghrib 26 Dec: 2:286)", () => {
+  const android = summarize(maghrib.android.locks, { levels: maghrib.android.levels });
+  assert.deepEqual(segs(android), ["1:1-7 2:286-286", "1:1-7 107:1-7"]);
+  const ayah = android.rakahs[0]!.segments[1]!;
+  // Ends at its last word, not at tilawa's re-lock of that word during the sujood.
+  assert.ok(ayah.endSec > 160 && ayah.endSec < 170, `ended at ${ayah.endSec}`);
+  const iphone = segs(summarize(maghrib.iphone.locks, { levels: maghrib.iphone.levels }));
+  // The iPhone also locked 3 words of 4:15-16 in the first 9 seconds, before the prayer.
+  assert.deepEqual(iphone, ["1:1-7 2:286-286", "1:1-7 107:1-7"]);
+});
+
+test("a few words of one ayah are still a false hit, however often re-locked", () => {
+  const few = words(47, 16, 4, 60);
+  const s = summarize([...at("1:1@0 1:7@30"), ...few, ...few.map((l) => ({ ...l, timeSec: l.timeSec + 20 }))]);
+  assert.deepEqual(segs(s), ["1:1-7"]);
+});
+
+test("a second Fatiha with no surah recognized between starts a new rak'ah", () => {
+  assert.deepEqual(segs(summarize(at("1:3@70 1:5@75 1:7@84 1:5@230 1:6@235 1:7@240 107:2@263 107:3@268"))), ["1:1-7", "1:1-7 107:2-3"]);
+});
+
+test("stepping back inside one Fatiha doesn't", () => {
+  assert.deepEqual(segs(summarize(at("1:3@70 1:7@84 1:5@104 1:6@108 1:7@112"))), ["1:1-7"]);
+});
+
+test("a scrap of a surah before the first Fatiha is a false hit; a passage joined midway is kept", () => {
+  assert.deepEqual(segs(summarize(at("4:15@5 4:16@8 1:1@60 1:7@84"))), ["1:1-7"]);
+  assert.deepEqual(segs(summarize(at("87:17@5 87:18@9 87:19@14 1:1@60 1:7@84"))), ["87:17-19", "1:1-7"]);
+  assert.deepEqual(segs(summarize([...words(2, 286, 20, 5), ...at("1:1@90 1:7@120")])), ["2:286-286", "1:1-7"]);
+});
+
+const wordAt = (surah: number, ayah: number, timeSec: number, word: number): Lock => ({ surah, ayah, timeSec, word });
+const spoken = (surah: number, ayah: number, from: number, words: number) =>
+  Array.from({ length: words }, (_, i) => wordAt(surah, ayah, from + i, i + 1));
+const fatihaAt = (t: number) => [4, 5, 6, 7].flatMap((a, i) => spoken(1, a, t + i * 4, 2));
+const surahs = (locks: Lock[]) => summarize(locks).rakahs.map((r) => r.segments.map((s) => s.surah));
+
+test("a few words of a tiny surah right after Al-Fatiha count (Jumu'ah 25 Dec 2026: 108:3, then a false 109:1)", () => {
+  const locks = [...fatihaAt(50), ...spoken(108, 3, 82, 3), ...spoken(109, 1, 112, 2), ...fatihaAt(140), ...spoken(112, 3, 180, 3), ...spoken(112, 4, 184, 4)];
+  assert.deepEqual(surahs(locks), [[1, 108], [1, 112]]);
+});
+
+test("...but not with fewer words, much later, for a longer surah, or before a passage that was followed", () => {
+  assert.deepEqual(surahs([...fatihaAt(50), ...spoken(108, 3, 82, 2)]), [[1]]);
+  assert.deepEqual(surahs([...fatihaAt(50), ...spoken(108, 3, 120, 3)]), [[1]]);
+  assert.deepEqual(surahs([...fatihaAt(50), ...spoken(88, 3, 82, 3)]), [[1]]);
+  assert.deepEqual(surahs([...fatihaAt(50), ...spoken(108, 3, 70, 3), ...[7, 8, 9].map((a, i) => wordAt(20, a, 90 + i * 5, 1))]), [[1, 20]]);
+  assert.deepEqual(surahs(spoken(110, 3, 6, 4)), []);
+});

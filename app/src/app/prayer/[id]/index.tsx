@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Modal,
   PanResponder,
   Pressable,
@@ -32,12 +33,14 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { passage, reflections, type Passage, type Reflection, type Reflections, type Segment } from "../../../api";
+import { COMMUNITY_RULES, QURANREFLECT_TERMS, authorKey, withoutHidden } from "../../../community";
 import { usePrayers } from "../../../prayers";
 import { useReflection } from "../../../reflection";
 import { ayahHref } from "../../../steps";
 import { newShareId, shareReflection, shareStatus, signOut, useQuranId } from "../../../quranId";
 import { audioFile, type Prayer } from "../../../store";
 import { prayerMenu, renamePrayer } from "../../../prayerActions";
+import { getSettings, useSetting } from "../../../settings";
 import { SURAH_NAMES, clock, prayerTitle, rangeLabel } from "../../../surahs";
 import { fonts, makeStyles, useTheme } from "../../../theme";
 import { EASE_OUT, PressScale, Skeleton } from "../../../ui";
@@ -226,6 +229,7 @@ function ShareReflection({
   const name = useQuranId();
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [agreed, setAgreed] = useSetting("communityRules");
   // The surahs chosen in the sheet, shared once the sheet has finished closing: iOS won't present Quran ID's sign-in
   // sheet while another sheet is still being dismissed, and the sign-in would then never return.
   const chosenRef = useRef<Segment[] | null>(null);
@@ -258,7 +262,18 @@ function ShareReflection({
       return;
     }
     Haptics.selectionAsync();
-    setPicking(true);
+    if (agreed) return setPicking(true);
+    Alert.alert("Community rules", COMMUNITY_RULES, [
+      { text: "Read the terms", onPress: () => Linking.openURL(QURANREFLECT_TERMS) },
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "I agree",
+        onPress: () => {
+          setAgreed(true);
+          setPicking(true);
+        },
+      },
+    ]);
   }
 
   function choose(chosen: Segment[]) {
@@ -555,12 +570,15 @@ function CommunityReflections({ segment: s }: { segment: Segment }) {
   } | null>(null);
   const cards = useRef(new Map<string, HostInstance>());
   const [expanded, setExpanded] = useState(false);
+  const [blocked, setBlocked] = useSetting("blockedAuthors");
+  const [hidden, setHidden] = useSetting("hiddenPosts");
 
   useEffect(() => {
     reflections(s.surah, s.fromAyah, s.toAyah).then(setData, () => setData(null));
   }, [s.surah, s.fromAyah, s.toAyah]);
 
-  if (!data || data.reflections.length === 0) return null;
+  const posts = data ? withoutHidden(data.reflections, blocked, hidden) : [];
+  if (posts.length === 0 && !shown) return null;
   return (
     <Animated.View
       entering={FadeIn.duration(400)}
@@ -584,7 +602,7 @@ function CommunityReflections({ segment: s }: { segment: Segment }) {
         <Icon name={expanded ? "chevron.up" : "chevron.down"} tintColor={colors.accent} size={12} />
       </PressScale>
       {expanded &&
-        data.reflections.map((r) => (
+        posts.map((r) => (
         <Animated.View key={r.id} entering={FadeInDown.duration(380).easing(EASE_OUT)}>
         <View
           collapsable={false}
@@ -628,7 +646,14 @@ function CommunityReflections({ segment: s }: { segment: Segment }) {
         <Text style={styles.communityCredit}>From QuranReflect by Quran Foundation · tap to read in full</Text>
       )}
       {shown && (
-        <ReflectionSheet reflection={shown.reflection} from={shown.from} passage={s} onClosed={() => setShown(null)} />
+        <ReflectionSheet
+          reflection={shown.reflection}
+          from={shown.from}
+          passage={s}
+          onReport={(r) => setHidden([...getSettings().hiddenPosts, r.id])}
+          onBlock={(r) => setBlocked([...getSettings().blockedAuthors, authorKey(r)])}
+          onClosed={() => setShown(null)}
+        />
       )}
     </Animated.View>
   );
@@ -652,11 +677,15 @@ function ReflectionSheet({
   reflection: r,
   from,
   passage: s,
+  onReport,
+  onBlock,
   onClosed,
 }: {
   reflection: Reflection;
   from: Rect;
   passage: Segment;
+  onReport: (r: Reflection) => void;
+  onBlock: (r: Reflection) => void;
   onClosed: () => void;
 }) {
   const { colors } = useTheme();
@@ -686,6 +715,39 @@ function ReflectionSheet({
     p.value = withTiming(0, { duration: CLOSE_MS, easing: EASE_OUT });
     drag.value = withTiming(0, { duration: CLOSE_MS, easing: EASE_OUT });
     setTimeout(onClosed, CLOSE_MS);
+  }
+
+  function report() {
+    Alert.alert(
+      "Report this reflection?",
+      `It will be hidden in Saff. To report the reflection or ${r.author.name}, use the ••• menu on the QuranReflect page that opens. QuranReflect reviews reports.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Report",
+          style: "destructive",
+          onPress: () => {
+            onReport(r);
+            close();
+            Linking.openURL(r.url);
+          },
+        },
+      ],
+    );
+  }
+
+  function block() {
+    Alert.alert(`Block ${r.author.name}?`, "You won't see their reflections in Saff. You can undo this in Settings.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Block",
+        style: "destructive",
+        onPress: () => {
+          onBlock(r);
+          close();
+        },
+      },
+    ]);
   }
 
   /** Swiped down far or fast enough: the panel carries on down off the screen as the page undims. */
@@ -804,6 +866,16 @@ function ReflectionSheet({
               <Text style={styles.sheetMeta}>{r.comments}</Text>
             </View>
             <Text style={styles.communityCredit}>Shared on QuranReflect by Quran Foundation</Text>
+            <View style={styles.sheetActions}>
+              <Pressable onPress={report} hitSlop={8} accessibilityRole="button">
+                <Text style={styles.sheetAction}>Report</Text>
+              </Pressable>
+              <Pressable onPress={block} hitSlop={8} accessibilityRole="button" style={{ flexShrink: 1 }}>
+                <Text style={styles.sheetAction} numberOfLines={1}>
+                  Block {r.author.name}
+                </Text>
+              </Pressable>
+            </View>
           </ScrollView>
         </Animated.View>
       </Animated.View>
@@ -895,6 +967,8 @@ const useStyles = makeStyles((c) => ({
   sheetAuthor: { color: c.text, fontSize: 24, fontFamily: fonts.display },
   sheetMeta: { color: c.textSoft, fontSize: 13.5 },
   sheetBody: { color: c.textSoft, fontSize: 17, lineHeight: 27, marginTop: 20 },
+  sheetActions: { flexDirection: "row", gap: 28, marginTop: 22 },
+  sheetAction: { color: c.danger, fontSize: 15, fontWeight: "600" },
   sheetStats: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 24, marginBottom: 10 },
   input: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, color: c.text, borderRadius: 16, padding: 16, minHeight: 120, fontSize: 16, lineHeight: 22, textAlignVertical: "top" },
   share: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "center" },

@@ -1,5 +1,5 @@
 // Settings, from the control on the home screen: Appearance, auto-stop, and the credits.
-import { Image, Linking, Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { Alert, Image, Linking, Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { router } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { Icon } from "../icon";
@@ -12,12 +12,19 @@ import { PressScale } from "../ui";
 const SAMPLE_ARABIC = "فَإِنَّ مَعَ ٱلْعُسْرِ يُسْرًا";
 const SAMPLE_MEANING = "So truly where there is hardship there is also ease.";
 
+// The website's page covers Android once PR #12 is merged; until then Android has its own.
+const PRIVACY_URL =
+  Platform.OS === "android"
+    ? "https://github.com/Rahat-ch/saff/blob/android/docs/privacy-android.md"
+    : "https://trysaff.com/privacy";
+
 export default function Settings() {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
   const setAppearance = useSetAppearance();
   const styles = useStyles();
   const [autoStop, setAutoStop] = useSetting("autoStop");
+  const [blocked, setBlocked] = useSetting("blockedAuthors");
 
   return (
     <ScrollView
@@ -68,6 +75,27 @@ export default function Settings() {
         </View>
       </View>
 
+      {blocked.length > 0 && (
+        <View style={{ gap: 12 }}>
+          <Text style={styles.section}>Community</Text>
+          <Pressable
+            style={styles.row}
+            accessibilityRole="button"
+            onPress={() =>
+              Alert.alert("Unblock everyone?", "You'll see their reflections again.", [
+                { text: "Cancel", style: "cancel" },
+                { text: "Unblock", onPress: () => setBlocked([]) },
+              ])
+            }
+          >
+            <Text style={[styles.rowTitle, { flex: 1 }]}>
+              {blocked.length === 1 ? "1 person blocked" : `${blocked.length} people blocked`}
+            </Text>
+            <Text style={styles.done}>Unblock</Text>
+          </Pressable>
+        </View>
+      )}
+
       <Text style={styles.credits}>
         Recitation recognition by{" "}
         <Text style={styles.link} onPress={() => Linking.openURL("https://tilawa.dev")}>
@@ -81,7 +109,7 @@ export default function Settings() {
       </Text>
       <Text
         style={[styles.credits, styles.link]}
-        onPress={() => Linking.openURL("https://trysaff.com/privacy")}
+        onPress={() => Linking.openURL(PRIVACY_URL)}
         accessibilityRole="link"
       >
         Privacy policy

@@ -1,5 +1,9 @@
 # Saff
 
+> **BuildGood judges:** the hackathon submission is commit
+> [`eb252a3`](https://github.com/Rahat-ch/saff/tree/eb252a35389b6a0c94ae0f46e72c986add507a52) (13 December 2026).
+> Everything after it, including the Android app, was built after the deadline.
+
 Hear, understand, and reflect on what the imam recites.
 
 You pray behind the imam and don't always catch what he recited. Tap **Start prayer** right before the takbir,

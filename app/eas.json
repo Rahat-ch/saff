@@ -36,7 +36,14 @@
     },
     "production": {
       "autoIncrement": true,
-      "channel": "production"
+      "channel": "production",
+      "android": {
+        "buildType": "app-bundle",
+        "env": {
+          "NPM_CONFIG_LEGACY_PEER_DEPS": "true",
+          "ORG_GRADLE_PROJECT_reactNativeArchitectures": "arm64-v8a"
+        }
+      }
     }
   },
   "submit": {

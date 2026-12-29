@@ -2,7 +2,7 @@
 // The model (~25 MB) and the Quran reference (~8.5 MB) download once into Documents/tilawa (not Caches, so iOS
 // doesn't purge them before a prayer at a mosque with no signal). After that, recognition needs no network.
 import { Directory, File, Paths } from "expo-file-system";
-import { MODEL_REGISTRY, REFERENCE, DEFAULTS, type ReferenceAssetV3 } from "@tilawa/core";
+import { MODEL_REGISTRY, REFERENCE, type ReferenceAssetV3 } from "@tilawa/core";
 import { createTilawa, type NativeModelStorage, type Tilawa } from "@tilawa/core/react-native";
 import type { Recognition } from "./api";
 import { summarize } from "./summarize";
@@ -14,9 +14,11 @@ import { yieldToUi } from "./yieldToUi";
 const TIER = "lite" as const;
 const tier = MODEL_REGISTRY.tiers.find((t) => t.tier === TIER)!;
 const MODEL_KEY = `${tier.id}@${tier.version}/${tier.manifest.file}`;
-// Registry paths are relative to the asset base (https://tilawa.dev/v3/).
-const MODEL_URL = (/^https?:/.test(tier.base) ? tier.base : DEFAULTS.assetBase + tier.base) + tier.manifest.file;
-const REFERENCE_URL = DEFAULTS.assetBase + REFERENCE.path;
+// Saff hosts its own unmodified copies: tilawa.dev stopped serving the v3 files on 29 Dec 2026. The sizes and checksums
+// still come from @tilawa/core, so a version bump there needs a new release with the matching files.
+const FILES_BASE = "https://github.com/Rahat-ch/saff/releases/download/tilawa-v3-lite-1/";
+const MODEL_URL = `${FILES_BASE}${tier.id}-${tier.version}.onnx`;
+const REFERENCE_URL = `${FILES_BASE}ref-v3.json`;
 
 /** Total download for first-run setup, in bytes. */
 export const SETUP_BYTES = tier.bytes + REFERENCE.bytes;

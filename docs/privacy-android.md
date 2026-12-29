@@ -15,12 +15,12 @@ Saff finds the ayahs with a speech model that runs on the phone itself. Your rec
 ## What stays on your phone
 
 - Your prayers' results and the reflections you write. They are not sent anywhere unless you choose to share one (below).
-- The recognition model and Quran reference, downloaded once from tilawa.dev.
+- The recognition model and Quran reference, downloaded once from Saff's GitHub page.
 - The Quran text and translation of passages you've seen, so they open offline.
 
 ## What goes over the network
 
-- **Model download:** once, from tilawa.dev. Saff turns off the model's anonymous usage counts.
+- **Model download:** once, from Saff's GitHub page (github.com). Saff turns off the model's anonymous usage counts.
 - **Quran text:** to show a passage, Saff asks Saff's own server (a Cloudflare Worker) for that surah and ayah range, for example "surah 87, ayahs 1 to 19". It gets the text and translation from the Quran Foundation. The request contains only those numbers: no audio, no reflections, no account. Like any web request it comes from your IP address, which Cloudflare handles to deliver it; Saff doesn't keep it or tie it to you.
 
 ## Sharing a reflection (optional)
